@@ -73,6 +73,41 @@ static int dentro(Area a, float px, float py) {
         py >= a.y1 && py <= a.y2;
 }
 
+// VERIFICA COLISÃO ENTRE DOIS RETANGULOS
+static int colidiu(Area jogador, Area obstaculo) {
+    return jogador.x1 < obstaculo.x2 &&
+        jogador.x2 > obstaculo.x1 &&
+        jogador.y1 < obstaculo.y2 &&
+        jogador.y2 > obstaculo.y1;
+}
+
+// VERIFICA SE O JOGADOR POSE SE MOVIMENTAR
+static int pode_mover(
+    float novo_x,
+    float novo_y,
+    float largura,
+    float altura,
+    Area obstaculos[],
+    int quantidade
+) {
+
+    //HITBOX DO PERSONAGEM
+    Area jogador = {
+        novo_x + 41,
+        novo_y + 70,
+        novo_x + largura - 41,
+        novo_y + altura - 5
+    };
+
+    // VERIFICA TODOS OS OBSTACULOS
+    for (int i = 0; i < quantidade; i++) {
+        if (colidiu(jogador, obstaculos[i])) {
+            return 0;
+        }
+    }
+    return 1;
+}
+
 // DEFINE UMA MENSAGEM COM SEGURANCA
 static void definir_mensagem(char destino[], int tamanho,
     const char* mensagem) {
@@ -88,38 +123,79 @@ static int tecla_resposta(int tecla) {
 }
 
 // MOVIMENTA O PERSONAGEM (USADO NAS DUAS FASES)
-static void mover_personagem(float* x, float* y, int* direcao,
-    int* andando, float velocidade, float largura, float altura) {
+static void mover_personagem(
+    float* x,
+    float* y,
+    int* direcao,
+    int* andando,
+    float velocidade,
+    float largura,
+    float altura,
+    Area obstaculos[],
+    int quantidade
+) {
 
     ALLEGRO_KEYBOARD_STATE teclado;
     al_get_keyboard_state(&teclado);
 
     if (al_key_down(&teclado, ALLEGRO_KEY_W) ||
         al_key_down(&teclado, ALLEGRO_KEY_UP)) {
-        *y -= velocidade;
+        
         *direcao = COL_COSTAS;
-        *andando = 1;
+
+        if (pode_mover(
+            *x, *y - velocidade,
+            largura, altura,
+            obstaculos, quantidade
+        )) {
+            *y -= velocidade;
+            *andando = 1;
+        }
     }
 
     if (al_key_down(&teclado, ALLEGRO_KEY_S) ||
         al_key_down(&teclado, ALLEGRO_KEY_DOWN)) {
-        *y += velocidade;
+        
         *direcao = COL_FRENTE;
-        *andando = 1;
+
+        if (pode_mover(
+            *x, *y + velocidade,
+            largura, altura,
+            obstaculos, quantidade
+        )) {
+            *y += velocidade;
+            *andando = 1;
+        }
     }
 
     if (al_key_down(&teclado, ALLEGRO_KEY_A) ||
         al_key_down(&teclado, ALLEGRO_KEY_LEFT)) {
-        *x -= velocidade;
+        
         *direcao = COL_ESQUERDA;
-        *andando = 1;
+        
+        if (pode_mover(
+            *x - velocidade, *y,
+            largura, altura,
+            obstaculos, quantidade
+        )) {
+            *x -= velocidade;
+            *andando = 1;
+        }
     }
 
     if (al_key_down(&teclado, ALLEGRO_KEY_D) ||
         al_key_down(&teclado, ALLEGRO_KEY_RIGHT)) {
-        *x += velocidade;
+        
         *direcao = COL_DIREITA;
-        *andando = 1;
+        
+        if (pode_mover(
+            *x + velocidade, *y,
+            largura, altura,
+            obstaculos, quantidade
+        )) {
+            *x += velocidade;
+            *andando = 1;
+        }
     }
 
     // LIMITES DA TELA
@@ -283,6 +359,20 @@ int main() {
         {607, 467, 845, 693, "Casa", "Livro de Mendel"}
     };
 
+    // OBSTACULOS DA FASE 1
+    Area obstaculos_fase1[5] = {
+        //LABORATORIO
+        { 242, 263, 505, 425 },
+        //CASA
+        { 608, 498, 846, 719 },
+        //LAGO
+        { 31, 212, 178, 305 },
+        //VAQUINHA
+        { 143, 655, 233, 707 },
+        //FAZENDA
+        { 694, 296, 890, 393 }
+    };
+
     // PERSONAGEM
     ALLEGRO_BITMAP* sheet = NULL;
 
@@ -433,8 +523,22 @@ int main() {
         {58, 564, 297, 789, "CASA VERMELHA", "Sexo do bebe"}
     };
 
+    // HITBOX DAS CASAS - FASE 2
+    Area obstaculos_fase2[NUM_CASAS] = {
+        // CASA AMARELA
+        { 719, 81, 958, 305 },
+        // CASA ROSA
+        { 29, 185, 268, 408 },
+        // CASA VERDE
+        { 377, 325, 616, 550 },
+        // CASA AZUL
+        { 639, 574, 878, 800 },
+        // CASA VERMELHA
+        { 58, 595, 297, 800 },
+    };
+
     int popup_casa = -1;
-    int casa_fechada = -1;
+    int casa_perto = -1;
     int casa_ok[NUM_CASAS] = { 0, 0, 0, 0, 0 };
 
     char mensagem_casa[80] = "";
@@ -821,8 +925,16 @@ int main() {
 
                 // MOVIMENTACAO
                 if (popup_aberto == -1) {
-                    mover_personagem(&x, &y, &direcao, &andando,
-                        velocidade, largura, altura);
+                    mover_personagem(
+                        &x, &y,
+                        &direcao,
+                        &andando,
+                        velocidade,
+                        largura,
+                        altura,
+                        obstaculos_fase1,
+                        5
+                    );
                 }
 
                 // ANIMACAO
@@ -841,8 +953,7 @@ int main() {
                     x = 860;
                     y = 380;
                     direcao = COL_ESQUERDA;
-                    popup_casa = -1;
-                    casa_fechada = -1;
+                    popup_casa = -1;            
 
                     continue;
                 }
@@ -1347,46 +1458,58 @@ int main() {
         else if (estado == ESTADO_FASE_2) {
 
             // TECLADO
-            if (event.type == ALLEGRO_EVENT_KEY_DOWN &&
-                popup_casa != -1) {
+            if (event.type == ALLEGRO_EVENT_KEY_DOWN) {
 
                 int tecla = event.keyboard.keycode;
 
                 // FECHAR COM E OU ESC
-                if (tecla == ALLEGRO_KEY_E ||
-                    tecla == ALLEGRO_KEY_ESCAPE) {
+                if (popup_casa == -1) {
+                    if (tecla == ALLEGRO_KEY_E &&
+                        casa_perto != -1 &&
+                        !casa_ok[casa_perto]) {
+                        popup_casa = casa_perto;
 
-                    casa_fechada = popup_casa;
-                    popup_casa = -1;
-                }
-                // RESPONDER COM 1, 2, 3 OU 4
-                else if (!casa_ok[popup_casa]) {
-
-                    int resposta = tecla_resposta(tecla);
-
-                    if (resposta != 0) {
-
-                        if (resposta == respostas_casas[popup_casa]) {
-
-                            casa_ok[popup_casa] = 1;
-
-                            definir_mensagem(
-                                mensagem_casa,
-                                sizeof(mensagem_casa),
-                                "Resposta correta!"
-                            );
-                        }
-                        else {
-
-                            definir_mensagem(
-                                mensagem_casa,
-                                sizeof(mensagem_casa),
-                                "Resposta incorreta! Tente novamente."
-                            );
-                        }
+                        definir_mensagem(
+                            mensagem_casa,
+                            sizeof(mensagem_casa),
+                            "Digite 1, 2, 3 ou 4 para responder"
+                        );
                     }
+
+                }
+                // SE O POP-UP ESTIVER ABERTO
+                else{
+                    if (tecla == ALLEGRO_KEY_E ||
+                        tecla == ALLEGRO_KEY_ESCAPE) {
+                        popup_casa = -1;
+                    }
+
+                    //RESPONDER COM 1, 2, 3 ou 4
+                    else if(!casa_ok[popup_casa]){
+                        int resposta = tecla_resposta(tecla);
+
+                        if (resposta != 0) {
+                            if (resposta == respostas_casas[popup_casa]) {
+                                casa_ok[popup_casa] = 1;
+
+                                definir_mensagem(
+                                    mensagem_casa,
+                                    sizeof(mensagem_casa),
+                                    "Resposta correta!"
+                                );
+                            }
+                            else {
+                                definir_mensagem(
+                                    mensagem_casa,
+                                    sizeof(mensagem_casa),
+                                    "Resposta incorreta! Tente novamente."
+                                );
+
+                            }
+                        }
                 }
             }
+        }
 
             // ATUALIZACAO E DESENHO
             if (event.type == ALLEGRO_EVENT_TIMER) {
@@ -1394,45 +1517,34 @@ int main() {
                 andando = 0;
 
                 if (popup_casa == -1) {
-                    mover_personagem(&x, &y, &direcao, &andando,
-                        velocidade, largura, altura);
+                    mover_personagem(
+                        &x, &y,
+                        &direcao,
+                        &andando,
+                        velocidade,
+                        largura,
+                        altura,
+                        obstaculos_fase2,
+                        NUM_CASAS                    
+                    );
                 }
 
                 animar(andando, &contador, &passo);
 
                 // VERIFICA SE ESTA PERTO DE ALGUMA CASA
-                int casa_perto = -1;
+                casa_perto = -1;
 
                 for (int i = 0; i < NUM_CASAS; i++) {
-
                     if (x + largura > casas[i].x1 - DISTANCIA_PERTO &&
                         x < casas[i].x2 + DISTANCIA_PERTO &&
                         y + altura > casas[i].y1 - DISTANCIA_PERTO &&
                         y < casas[i].y2 + DISTANCIA_PERTO) {
 
                         casa_perto = i;
+                        break;
                     }
-                }
 
-                // SAIU DE PERTO: A CASA PODE ABRIR DE NOVO
-                if (casa_perto == -1) {
-                    casa_fechada = -1;
-                }
-
-                // ABRE O MINI JOGO AO CHEGAR PERTO
-                if (popup_casa == -1 &&
-                    casa_perto != -1 &&
-                    casa_perto != casa_fechada &&
-                    !casa_ok[casa_perto]) {
-
-                    popup_casa = casa_perto;
-
-                    definir_mensagem(
-                        mensagem_casa,
-                        sizeof(mensagem_casa),
-                        "Digite 1, 2, 3 ou 4 para responder."
-                    );
-                }
+                }               
 
                 int total_casas = 0;
 
