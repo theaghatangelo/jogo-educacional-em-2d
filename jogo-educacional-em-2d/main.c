@@ -359,7 +359,7 @@ int main() {
         {607, 467, 845, 693, "Casa", "Livro de Mendel"}
     };
 
-    // OBSTACULOS DA FASE 1
+    // HITBOX DA FASE 1
     Area obstaculos_fase1[5] = {
         //LABORATORIO
         { 242, 263, 505, 425 },
@@ -368,7 +368,7 @@ int main() {
         //LAGO
         { 31, 212, 178, 305 },
         //VAQUINHA
-        { 143, 655, 233, 707 },
+        { 130, 640, 245, 705 },
         //FAZENDA
         { 694, 296, 890, 393 }
     };
