@@ -10,9 +10,14 @@
 #define DISTANCIA_PERTO 15
 #define NUM_LOCAIS 3
 
+// 1 = NAO GUARDA UMA SEGUNDA COPIA DAS IMAGENS NA RAM (ECONOMIZA MEMORIA NO WINDOWS)
+// SE AS IMAGENS FICAREM EM BRANCO DEPOIS DE BLOQUEAR A TELA DO PC, TROQUE PARA 0
+#define ECONOMIZAR_MEMORIA_VIDEO 1
+
 // SPRITE SHEET
-#define TAM_SPRITE 200
+#define TAM_SPRITE 200                  // TAMANHO DE CADA QUADRO NO ARQUIVO .PNG
 #define ESCALA_SPRITE 0.5f
+#define FRAME_SPRITE 100                // TAM_SPRITE * ESCALA_SPRITE (TAMANHO NA TELA)
 #define TICKS_POR_PASSO 8
 
 #define COL_ESQUERDA 0
@@ -51,11 +56,18 @@
 #define SETA_FASE2_X (LARGURA_TELA - SETA_FASE2_TAM - 8)
 #define SETA_FASE2_Y ((ALTURA_TELA - SETA_FASE2_TAM) / 2)
 
+// ONDE O PERSONAGEM APARECE AO MUDAR DE FASE (AFASTADO DA SETA PARA NAO VOLTAR SOZINHO)
+#define ENTRADA_FASE2_X 790
+#define ENTRADA_FASE2_Y 380
+#define ENTRADA_FASE1_X 810
+#define ENTRADA_FASE1_Y 380
+
 // ESTADOS DO JOGO
 typedef enum {
     ESTADO_TELA_INICIAL,
     ESTADO_FASE_1,
-    ESTADO_FASE_2
+    ESTADO_FASE_2,
+    ESTADO_CERTIFICADO
 } Estado;
 
 // LOCAIS DO MAPA
@@ -77,6 +89,102 @@ typedef struct {
     int dominante;
     int coletada;
 } Ervilha;
+
+// =====================================
+// CARREGAMENTO ECONOMICO DE IMAGENS
+// Carrega o PNG, copia so a parte/tamanho que o jogo usa e libera o original
+// (o original grande nao fica ocupando memoria).
+// =====================================
+
+// COPIA UMA REGIAO DE "orig" PARA UM BITMAP NOVO (w x h) E LIBERA "orig"
+static ALLEGRO_BITMAP* converter(ALLEGRO_BITMAP* orig,
+    float sx, float sy, float sw, float sh,
+    int w, int h, int dw, int dh) {
+
+    if (!orig) return NULL;
+
+    ALLEGRO_BITMAP* destino = al_create_bitmap(w, h);
+
+    if (destino) {
+        ALLEGRO_BITMAP* alvo_anterior = al_get_target_bitmap();
+        int op, src, dst;
+
+        // COPIA OS PIXELS (INCLUINDO A TRANSPARENCIA) SEM MISTURAR
+        al_get_blender(&op, &src, &dst);
+        al_set_target_bitmap(destino);
+        al_clear_to_color(al_map_rgba(0, 0, 0, 0));
+        al_set_blender(ALLEGRO_ADD, ALLEGRO_ONE, ALLEGRO_ZERO);
+
+        al_draw_scaled_bitmap(orig, sx, sy, sw, sh, 0, 0, dw, dh, 0);
+
+        al_set_blender(op, src, dst);
+        al_set_target_bitmap(alvo_anterior);
+    }
+
+    al_destroy_bitmap(orig);
+    return destino;
+}
+
+// IMAGEM REDIMENSIONADA PARA w x h
+static ALLEGRO_BITMAP* carregar_tamanho(const char* arquivo, int w, int h) {
+    ALLEGRO_BITMAP* orig = al_load_bitmap(arquivo);
+    if (!orig) return NULL;
+
+    return converter(orig, 0, 0,
+        al_get_bitmap_width(orig), al_get_bitmap_height(orig),
+        w, h, w, h);
+}
+
+// IMAGEM MULTIPLICADA POR UM FATOR (EX.: 0.5 = METADE DO TAMANHO)
+static ALLEGRO_BITMAP* carregar_fator(const char* arquivo, float fator) {
+    ALLEGRO_BITMAP* orig = al_load_bitmap(arquivo);
+    if (!orig) return NULL;
+
+    int w = (int)(al_get_bitmap_width(orig) * fator + 0.5f);
+    int h = (int)(al_get_bitmap_height(orig) * fator + 0.5f);
+
+    return converter(orig, 0, 0,
+        al_get_bitmap_width(orig), al_get_bitmap_height(orig),
+        w, h, w, h);
+}
+
+// IMAGEM DESENHADA 1:1 NO CANTO DA TELA: GUARDA SO A PARTE QUE APARECE (w x h)
+static ALLEGRO_BITMAP* carregar_recortado(const char* arquivo, int w, int h) {
+    ALLEGRO_BITMAP* orig = al_load_bitmap(arquivo);
+    if (!orig) return NULL;
+
+    int ow = al_get_bitmap_width(orig);
+    int oh = al_get_bitmap_height(orig);
+    int cw = (ow < w) ? ow : w;
+    int ch = (oh < h) ? oh : h;
+
+    return converter(orig, 0, 0, cw, ch, w, h, cw, ch);
+}
+
+// IMAGEM QUE NUNCA PASSA DE max_w x max_h (SO REDUZ, MANTEM A PROPORCAO)
+static ALLEGRO_BITMAP* carregar_limitado(const char* arquivo, int max_w, int max_h) {
+    ALLEGRO_BITMAP* orig = al_load_bitmap(arquivo);
+    if (!orig) return NULL;
+
+    int ow = al_get_bitmap_width(orig);
+    int oh = al_get_bitmap_height(orig);
+
+    if (ow <= max_w && oh <= max_h) {
+        return orig;
+    }
+
+    float fw = (float)max_w / ow;
+    float fh = (float)max_h / oh;
+    float f = (fw < fh) ? fw : fh;
+
+    int w = (int)(ow * f + 0.5f);
+    int h = (int)(oh * f + 0.5f);
+
+    if (w < 1) w = 1;
+    if (h < 1) h = 1;
+
+    return converter(orig, 0, 0, ow, oh, w, h, w, h);
+}
 
 // VERIFICA SE O CLIQUE ESTA DENTRO DE UMA AREA
 static int dentro(Area a, float px, float py) {
@@ -124,15 +232,6 @@ static void definir_mensagem(char destino[], int tamanho,
     const char* mensagem) {
     snprintf(destino, tamanho, "%s", mensagem);
 }
-// LE A TECLA 1, 2, 3 OU 4 (0 = OUTRA TECLA)
-static int tecla_resposta(int tecla) {
-    if (tecla == ALLEGRO_KEY_1 || tecla == ALLEGRO_KEY_PAD_1) return 1;
-    if (tecla == ALLEGRO_KEY_2 || tecla == ALLEGRO_KEY_PAD_2) return 2;
-    if (tecla == ALLEGRO_KEY_3 || tecla == ALLEGRO_KEY_PAD_3) return 3;
-    if (tecla == ALLEGRO_KEY_4 || tecla == ALLEGRO_KEY_PAD_4) return 4;
-    return 0;
-}
-
 // CONTA QUANTAS ERVILHAS JA FORAM COLETADAS
 static int contar_coletadas(Ervilha e[], int quantidade) {
     int total = 0;
@@ -152,7 +251,7 @@ static ALLEGRO_COLOR cor_estado(int estado) {
 }
 
 // COMPARA A TABELA DO JOGADOR COM A TABELA CORRETA
-static int tabela_certa(int celulas[4], int gabarito[4]) {
+static int tabela_certa(const int celulas[4], const int gabarito[4]) {
     for (int i = 0; i < 4; i++) {
         if (celulas[i] != gabarito[i]) {
             return 0;
@@ -169,6 +268,23 @@ static int celula_clicada(float tx, float ty, float mx, float my) {
 
         if (mx >= x1 && mx <= x1 + TAB_CEL &&
             my >= y1 && my <= y1 + TAB_CEL) {
+            return k;
+        }
+    }
+    return -1;
+}
+
+// CELULAS DOS QUADROS DAS CASAS DA FASE 2
+// Cada clique dentro de um quadrado altera o resultado exibido.
+static int celula_casa_clicada(float mx, float my) {
+    const float x = 400, y = 365, tam = 110, espaco = 10;
+
+    for (int k = 0; k < 4; k++) {
+        float x1 = x + (k % 2) * (tam + espaco);
+        float y1 = y + (k / 2) * (tam + espaco);
+
+        if (mx >= x1 && mx <= x1 + tam &&
+            my >= y1 && my <= y1 + tam) {
             return k;
         }
     }
@@ -341,20 +457,97 @@ static void animar(int andando, int* contador, int* passo) {
     }
 }
 
-// DESENHA O PERSONAGEM
+// DESENHA O PERSONAGEM (A SPRITE SHEET JA FOI REDUZIDA PARA FRAME_SPRITE)
 static void desenhar_personagem(ALLEGRO_BITMAP* sheet, int direcao,
-    int andando, int frame_andando, float x, float y,
-    float largura, float altura) {
+    int andando, int frame_andando, float x, float y) {
 
     int linha = andando ? frame_andando : LIN_PARADO;
 
-    al_draw_scaled_bitmap(
+    al_draw_bitmap_region(
         sheet,
-        direcao * TAM_SPRITE, linha * TAM_SPRITE,
-        TAM_SPRITE, TAM_SPRITE,
-        x, y, largura, altura,
+        direcao * FRAME_SPRITE, linha * FRAME_SPRITE,
+        FRAME_SPRITE, FRAME_SPRITE,
+        x, y,
         0
     );
+}
+
+// =====================================
+// CERTIFICADO FINAL
+// =====================================
+
+// DESENHA UM TEXTO AUMENTADO (A FONTE PADRAO E MUITO PEQUENA)
+static void texto_grande(ALLEGRO_FONT* font, ALLEGRO_COLOR cor,
+    float cx, float y, int escala, const char* texto) {
+
+    int w = al_get_text_width(font, texto);
+    int h = al_get_font_line_height(font);
+
+    if (w <= 0) return;
+
+    ALLEGRO_BITMAP* alvo = al_get_target_bitmap();
+    ALLEGRO_BITMAP* tmp = al_create_bitmap(w, h);
+
+    if (!tmp) return;
+
+    al_set_target_bitmap(tmp);
+    al_clear_to_color(al_map_rgba(0, 0, 0, 0));
+    al_draw_text(font, cor, 0, 0, ALLEGRO_ALIGN_LEFT, texto);
+
+    al_set_target_bitmap(alvo);
+    al_draw_scaled_bitmap(
+        tmp,
+        0, 0, w, h,
+        cx - (w * escala) / 2.0f, y,
+        w * escala, h * escala,
+        0
+    );
+
+    al_destroy_bitmap(tmp);
+}
+
+// MONTA O CERTIFICADO UMA UNICA VEZ (FUNDO BRANCO, BORDA DOURADA E TEXTOS)
+static ALLEGRO_BITMAP* criar_certificado(ALLEGRO_DISPLAY* display,
+    ALLEGRO_FONT* font) {
+
+    ALLEGRO_BITMAP* cert = al_create_bitmap(LARGURA_TELA, ALTURA_TELA);
+
+    if (!cert) return NULL;
+
+    ALLEGRO_COLOR texto = al_map_rgb(45, 45, 45);
+    ALLEGRO_COLOR dourado = al_map_rgb(212, 175, 55);
+    float cx = LARGURA_TELA / 2.0f;
+
+    al_set_target_bitmap(cert);
+    al_clear_to_color(al_map_rgb(255, 255, 255));
+
+    // BORDA DOURADA
+    al_draw_rectangle(30, 30, LARGURA_TELA - 30, ALTURA_TELA - 30,
+        dourado, 10);
+
+    texto_grande(font, texto, cx, 140, 6, "CERTIFICADO");
+    texto_grande(font, texto, cx, 235, 3, "DE CONCLUSAO");
+
+    texto_grande(font, texto, cx, 340, 4, "PixelGENETICS");
+
+    texto_grande(font, texto, cx, 440, 2,
+        "Parabens! Voce concluiu a jornada de");
+    texto_grande(font, texto, cx, 474, 2,
+        "descobertas sobre genetica.");
+
+    texto_grande(font, texto, cx, 540, 2,
+        "Das ervilhas de Mendel ao daltonismo,");
+    texto_grande(font, texto, cx, 574, 2,
+        "tipo sanguineo, fator Rh, albinismo");
+    texto_grande(font, texto, cx, 608, 2,
+        "e sexo do bebe.");
+
+    texto_grande(font, texto, cx, 700, 1,
+        "Aperte ENTER ou ESC para sair");
+
+    al_set_target_backbuffer(display);
+
+    return cert;
 }
 
 int main() {
@@ -386,6 +579,11 @@ int main() {
 
     al_set_window_title(display, "PixelGENETICS");
 
+#if ECONOMIZAR_MEMORIA_VIDEO
+    // NAO GUARDA UMA COPIA EXTRA DE CADA IMAGEM NA MEMORIA RAM
+    al_set_new_bitmap_flags(ALLEGRO_NO_PRESERVE_TEXTURE);
+#endif
+
     ALLEGRO_FONT* font = al_create_builtin_font();
     ALLEGRO_TIMER* timer = al_create_timer(1.0 / 60.0);
 
@@ -394,57 +592,91 @@ int main() {
         return 1;
     }
 
+    // AJUSTE DA IMAGEM DA TELA INICIAL
+    float esc_titulo = (float)ALTURA_TELA / TITULO_ALTURA;
+    float recorte_w = LARGURA_TELA / esc_titulo;
+    float recorte_x = (TITULO_LARGURA - recorte_w) / 2;
+
     // IMAGENS
-    ALLEGRO_BITMAP* titulo = al_load_bitmap("tela_inicial.png");
-    if (!titulo) {
-        printf("Erro: nao encontrei tela_inicial.png\n");
-        return 1;
+    // TELA INICIAL: JA GUARDADA RECORTADA E NO TAMANHO DA JANELA
+    ALLEGRO_BITMAP* titulo = NULL;
+    {
+        ALLEGRO_BITMAP* original = al_load_bitmap("tela_inicial.png");
+        if (!original) {
+            printf("Erro: nao encontrei tela_inicial.png\n");
+            return 1;
+        }
+
+        titulo = converter(original,
+            recorte_x, 0, recorte_w, TITULO_ALTURA,
+            LARGURA_TELA, ALTURA_TELA, LARGURA_TELA, ALTURA_TELA);
+
+        if (!titulo) {
+            printf("Erro ao preparar tela_inicial.png\n");
+            return 1;
+        }
     }
 
-    ALLEGRO_BITMAP* sheet_pedro =
-        al_load_bitmap("pedro_spritesheet.png");
-
-    if (!sheet_pedro) {
+    // OS PERSONAGENS SO SAO CARREGADOS QUANDO O JOGADOR ESCOLHE UM
+    if (!al_filename_exists("pedro_spritesheet.png")) {
         printf("Erro: nao encontrei pedro_spritesheet.png\n");
         return 1;
     }
 
-    ALLEGRO_BITMAP* sheet_amanda =
-        al_load_bitmap("amanda_spritesheet.png");
-
-    if (!sheet_amanda) {
+    if (!al_filename_exists("amanda_spritesheet.png")) {
         printf("Erro: nao encontrei amanda_spritesheet.png\n");
         return 1;
     }
 
-    ALLEGRO_BITMAP* fundo = al_load_bitmap("tela_fundo.png");
+    ALLEGRO_BITMAP* fundo =
+        carregar_recortado("tela_fundo.png", LARGURA_TELA, ALTURA_TELA);
     if (!fundo) {
         printf("Erro: nao encontrei tela_fundo.png\n");
         return 1;
     }
 
-    ALLEGRO_BITMAP* seta = al_load_bitmap("seta.png");
+    // SETA: GUARDADA COM O MAIOR TAMANHO QUE O JOGO USA (64x64)
+    ALLEGRO_BITMAP* seta =
+        carregar_tamanho("seta.png", SETA_FASE2_TAM, SETA_FASE2_TAM);
     if (!seta) {
         printf("Erro: nao encontrei seta.png\n");
         return 1;
     }
-    ALLEGRO_BITMAP* fundo_fase2 = al_load_bitmap("fundo_fase_2.png");
+
+    ALLEGRO_BITMAP* fundo_fase2 =
+        carregar_recortado("fundo_fase_2.png", LARGURA_TELA, ALTURA_TELA);
     if (!fundo_fase2) {
         printf("Erro: nao encontrei fundo_fase_2.png\n");
         return 1;
     }
 
-    // IMAGENS DOS PAIS - CASA DO DALTONISMO (FASE 2)
-    ALLEGRO_BITMAP* img_mae = al_load_bitmap("mae.png");
+    // IMAGENS DOS PAIS - CASA DO DALTONISMO (FASE 2), JA NO TAMANHO USADO (80x70)
+    ALLEGRO_BITMAP* img_mae = carregar_tamanho("mae.png", 80, 70);
     if (!img_mae) {
-        printf("Erro: nao encontrei mae.png\\n");
+        printf("Erro: nao encontrei mae.png\n");
         return 1;
     }
 
-    ALLEGRO_BITMAP* img_pai = al_load_bitmap("pai.png");
+    ALLEGRO_BITMAP* img_pai = carregar_tamanho("pai.png", 80, 70);
     if (!img_pai) {
-        printf("Erro: nao encontrei pai.png\\n");
+        printf("Erro: nao encontrei pai.png\n");
         return 1;
+    }
+
+    // PERSONAGENS DA CASA AZUL - ALBINISMO (JA NO TAMANHO USADO: 74x74)
+    // Ordem do vetor: [0] = AA | [1] = Aa | [2] = aa
+    // AA = albino3.png | Aa = albino1.png | aa = albino2.png (albino)
+    ALLEGRO_BITMAP* img_albino[3] = {
+        carregar_tamanho("albino3.png", 74, 74),
+        carregar_tamanho("albino1.png", 74, 74),
+        carregar_tamanho("albino2.png", 74, 74)
+    };
+
+    for (int i = 0; i < 3; i++) {
+        if (!img_albino[i]) {
+            printf("Erro: nao encontrei uma das imagens albino1.png, albino2.png ou albino3.png\n");
+            return 1;
+        }
     }
 
     ALLEGRO_BITMAP* fundo_fazenda =
@@ -455,15 +687,8 @@ int main() {
         return 1;
     }
 
-    // (livro_mendel.png NAO E MAIS USADO: PODE APAGAR O ARQUIVO)
-
     // ESTADO DO JOGO
     Estado estado = ESTADO_TELA_INICIAL;
-
-    // AJUSTE DA IMAGEM DA TELA INICIAL
-    float esc_titulo = (float)ALTURA_TELA / TITULO_ALTURA;
-    float recorte_w = LARGURA_TELA / esc_titulo;
-    float recorte_x = (TITULO_LARGURA - recorte_w) / 2;
 
     // OPCOES DE PERSONAGEM
     Area opcoes[2] = {
@@ -499,11 +724,11 @@ int main() {
         { 694, 296, 890, 393 }
     };
 
-    // PERSONAGEM
+    // PERSONAGEM (A SPRITE SHEET E CARREGADA QUANDO O JOGADOR ESCOLHE)
     ALLEGRO_BITMAP* sheet = NULL;
 
-    float largura = TAM_SPRITE * ESCALA_SPRITE;
-    float altura = TAM_SPRITE * ESCALA_SPRITE;
+    float largura = FRAME_SPRITE;
+    float altura = FRAME_SPRITE;
 
     float x = 480;
     float y = 380;
@@ -555,7 +780,9 @@ int main() {
 
     for (int i = 0; i < NUM_ERVILHAS; i++) {
 
-        ervilhas[i].imagem = al_load_bitmap(arq_ervilha[i]);
+        // NUNCA GUARDA UMA IMAGEM MAIOR QUE O TAMANHO DA ERVILHA NA TELA
+        ervilhas[i].imagem =
+            carregar_limitado(arq_ervilha[i], ERVILHA_TAM, ERVILHA_TAM);
 
         if (!ervilhas[i].imagem) {
             printf("Erro: nao encontrei %s\n", arq_ervilha[i]);
@@ -662,8 +889,8 @@ int main() {
     int casa_perto = -1;
     int casa_ok[NUM_CASAS] = { 0, 0, 0, 0, 0 };
 
-
-    char mensagem_casa[80] = "";
+    // MENSAGEM DE ERRO MOSTRADA NO POP-UP (VAZIA = NENHUMA)
+    char mensagem_casa[120] = "";
 
     int arrastando_cromossomo = 0;
     int cromossomo_selecionado = 0;
@@ -671,59 +898,38 @@ int main() {
     float mouse_x = 0;
     float mouse_y = 0;
 
+    // QUADROS DA FASE 2: 0 = vazio; os outros valores sao os resultados.
+    // Ordem: superior esquerdo, superior direito, inferior esquerdo, inferior direito.
+    int tabela_abo[4] = { 0, 0, 0, 0 }; // 1 = IAi | 2 = IBi
+    int tabela_rh[4] = { 0, 0, 0, 0 };  // 1 = Rr | 2 = rr
+    int tabela_alb[4] = { 0, 0, 0, 0 }; // 1 = AA | 2 = Aa | 3 = aa
+    int tabela_sexo[4] = { 0, 0, 0, 0 }; // 1 = XX | 2 = XY
+
+    const int gabarito_abo[4] = { 1, 2, 1, 2 };
+    const int gabarito_rh[4] = { 1, 2, 1, 2 };
+    const int gabarito_alb[4] = { 1, 2, 2, 3 };
+    const int gabarito_sexo[4] = { 1, 2, 1, 2 };
+
+    // PERGUNTAS (SEM DICAS: A RESPOSTA SO APARECE DEPOIS QUE O JOGADOR ACERTA)
     const char* perguntas_casas[NUM_CASAS] = {
-
-        "Um menino nasceu daltonico. O gene do daltonismo esta no "
-        "cromossomo X. De quem ele herdou esse gene?",
-
-        "Um pai de sangue tipo O e uma mae de sangue tipo AB "
-        "tem um filho. Quais tipos sanguineos o filho pode ter?",
-
-        "O pai e Rh positivo (Rr) e a mae e Rh negativo (rr). "
-        "Qual a chance de o filho ser Rh negativo?",
-
-        "Pai e mae tem pele normal (Aa), mas os dois carregam "
-        "o gene do albinismo (a). Qual a chance de terem um filho albino?",
-
-        "Quem determina o sexo biologico do bebe?"
-    };
-
-    const char* alternativas_casas[NUM_CASAS][4] = {
-        { "1 - Do pai", "2 - Da mae",
-          "3 - Do pai e da mae igualmente", "4 - Nao e herdado" },
-
-        { "1 - Apenas O", "2 - Apenas AB",
-          "3 - A ou B", "4 - AB ou O" },
-
-        { "1 - 50%", "2 - 0%", "3 - 25%", "4 - 100%" },
-
-        { "1 - 0%", "2 - 50%", "3 - 75%", "4 - 25%" },
-
-        { "1 - O espermatozoide do pai (X ou Y)",
-          "2 - O ovulo da mae (sempre X)",
-          "3 - Os dois decidem igualmente",
-          "4 - Depende so do ambiente" }
+        "Um menino nasceu daltonico. O gene do daltonismo esta no cromossomo X. "
+        "De quem ele herdou o X? Arraste a imagem ate o campo de resposta.",
+        "Pai O (ii) e mae AB (IAIB): clique nos quadrados para montar o cruzamento.",
+        "Pai Rh positivo (Rr) e mae Rh negativo (rr): monte o cruzamento.",
+        "Monte o cruzamento Aa x Aa: clique nos quadrados para escolher o personagem de cada genotipo.",
+        "Mae XX e pai XY: clique nos quadrados para montar as combinacoes possiveis."
     };
 
     const char* explicacoes_casas[NUM_CASAS] = {
-        "O gene do daltonismo fica no cromossomo X. O menino recebe "
-        "o X da mae e o Y do pai, entao ele herdou o gene da mae.",
-
-        "O (ii) x AB (IA IB): o filho recebe i de um e IA ou IB do "
-        "outro. Ou seja, tipo A (IA i) ou tipo B (IB i).",
-
-        "Rr x rr: metade dos filhos recebe r dos dois (rr, Rh negativo) "
-        "e metade recebe R (Rr, Rh positivo). Chance de 50%.",
-
-        "Aa x Aa gera AA, Aa, Aa e aa. Somente aa e albino: "
-        "1 em 4, ou seja, 25%.",
-
-        "A mae sempre doa um X. O pai doa X ou Y. Se o espermatozoide "
-        "tiver Y, nasce menino. Se tiver X, nasce menina."
+        "O gene do daltonismo fica no cromossomo X. O menino recebe o X da mae e o Y do pai, entao herdou o X da mae.",
+        "O cruzamento ii x IAIB produz IAi e IBi. Portanto, os tipos sanguineos possiveis sao A e B, com 50% para cada.",
+        "Rr x rr produz 2 Rr e 2 rr. Assim, a chance de Rh negativo (rr) e de 50%.",
+        "Aa x Aa produz AA, Aa, Aa e aa. O personagem aa e albino. A chance de albinismo e de 25%.",
+        "A mae sempre fornece X. O pai pode fornecer X ou Y. O quadro mostra 50% XX e 50% XY."
     };
 
-    // RESPOSTAS CORRETAS DAS CASAS
-    int respostas_casas[NUM_CASAS] = { 2, 3, 1, 4, 1 };
+    // CERTIFICADO (CRIADO SO QUANDO O JOGADOR TERMINA A FASE 2)
+    ALLEGRO_BITMAP* certificado = NULL;
 
     // FILA DE EVENTOS
     ALLEGRO_EVENT_QUEUE* event_queue =
@@ -823,15 +1029,23 @@ int main() {
                 }
             }
 
-            // CARREGA PERSONAGEM ESCOLHIDO
+            // CARREGA SOMENTE O PERSONAGEM ESCOLHIDO (JA REDUZIDO PARA O TAMANHO DA TELA)
             if (escolhido != -1) {
 
-                if (escolhido == 0) {
-                    sheet = sheet_pedro;
+                sheet = carregar_fator(
+                    (escolhido == 0) ? "pedro_spritesheet.png"
+                    : "amanda_spritesheet.png",
+                    ESCALA_SPRITE
+                );
+
+                if (!sheet) {
+                    printf("Erro ao carregar a spritesheet do personagem.\n");
+                    return 1;
                 }
-                else {
-                    sheet = sheet_amanda;
-                }
+
+                // A TELA INICIAL NAO E MAIS NECESSARIA
+                al_destroy_bitmap(titulo);
+                titulo = NULL;
 
                 estado = ESTADO_FASE_1;
             }
@@ -840,14 +1054,7 @@ int main() {
             if (event.type == ALLEGRO_EVENT_TIMER &&
                 estado == ESTADO_TELA_INICIAL) {
 
-                al_draw_scaled_bitmap(
-                    titulo,
-                    recorte_x, 0,
-                    recorte_w, TITULO_ALTURA,
-                    0, 0,
-                    LARGURA_TELA, ALTURA_TELA,
-                    0
-                );
+                al_draw_bitmap(titulo, 0, 0, 0);
 
                 if (selecao != -1) {
 
@@ -1038,8 +1245,8 @@ int main() {
 
                     estado = ESTADO_FASE_2;
 
-                    x = 860;
-                    y = 380;
+                    x = ENTRADA_FASE2_X;
+                    y = ENTRADA_FASE2_Y;
                     direcao = COL_ESQUERDA;
                     popup_casa = -1;
 
@@ -1071,31 +1278,18 @@ int main() {
                 al_draw_bitmap(fundo, 0, 0, 0);
 
                 // DESENHO DO PERSONAGEM
-                int linha = andando ? ciclo[passo] : LIN_PARADO;
+                desenhar_personagem(sheet, direcao, andando,
+                    ciclo[passo], x, y);
 
-                al_draw_scaled_bitmap(
-                    sheet,
-                    direcao * TAM_SPRITE,
-                    linha * TAM_SPRITE,
-                    TAM_SPRITE,
-                    TAM_SPRITE,
-                    x,
-                    y,
-                    largura,
-                    altura,
-                    0
-                );
                 // SETA PARA A PROXIMA FASE (FICA PARADA)
                 if (fase2_liberada) {
 
-                    al_draw_scaled_rotated_bitmap(
+                    al_draw_rotated_bitmap(
                         seta,
-                        al_get_bitmap_width(seta) / 2.0f,
-                        al_get_bitmap_height(seta) / 2.0f,
+                        SETA_FASE2_TAM / 2.0f,
+                        SETA_FASE2_TAM / 2.0f,
                         SETA_FASE2_X + SETA_FASE2_TAM / 2.0f,
                         SETA_FASE2_Y + SETA_FASE2_TAM / 2.0f,
-                        SETA_FASE2_TAM / (float)al_get_bitmap_width(seta),
-                        SETA_FASE2_TAM / (float)al_get_bitmap_height(seta),
                         1.5707963f,
                         0
                     );
@@ -1623,121 +1817,98 @@ int main() {
                 mouse_y = event.mouse.y;
             }
 
-            // PEGAR CROMOSSOMO COM O BOTAO ESQUERDO
+            // INTERACOES COM O MOUSE NA FASE 2
             if (event.type == ALLEGRO_EVENT_MOUSE_BUTTON_DOWN &&
-                event.mouse.button == 1 &&
-                popup_casa == 0 &&
-                !casa_ok[0]) {
+                event.mouse.button == 1) {
 
                 mouse_x = event.mouse.x;
                 mouse_y = event.mouse.y;
 
-                // PEGAR O X DA MAE
-                if (mouse_x >= 357 && mouse_x <= 437 &&
-                    mouse_y >= 390 && mouse_y <= 460) {
-
-                    cromossomo_selecionado = 1;
-                    arrastando_cromossomo = 1;
+                // CASA AMARELA: seleciona a mae ou o pai para arrastar.
+                if (popup_casa == 0 && !casa_ok[0]) {
+                    if (mouse_x >= 357 && mouse_x <= 437 &&
+                        mouse_y >= 390 && mouse_y <= 460) {
+                        cromossomo_selecionado = 1;
+                        arrastando_cromossomo = 1;
+                    }
+                    else if (mouse_x >= 587 && mouse_x <= 667 &&
+                        mouse_y >= 390 && mouse_y <= 460) {
+                        cromossomo_selecionado = 2;
+                        arrastando_cromossomo = 1;
+                    }
                 }
 
-                // PEGAR O Y DO PAI
-                else if (mouse_x >= 587 && mouse_x <= 667 &&
-                    mouse_y >= 390 && mouse_y <= 460) {
+                // CASAS ROSA, VERDE, AZUL E VERMELHA: clique altera a celula.
+                else if (popup_casa >= 1 && popup_casa <= 4 &&
+                    !casa_ok[popup_casa]) {
 
-                    cromossomo_selecionado = 2;
-                    arrastando_cromossomo = 1;
+                    int k = celula_casa_clicada(mouse_x, mouse_y);
+
+                    if (k != -1) {
+                        if (popup_casa == 1) {
+                            tabela_abo[k] = (tabela_abo[k] + 1) % 3;
+                            if (tabela_certa(tabela_abo, gabarito_abo)) {
+                                casa_ok[1] = 1;
+                            }
+                        }
+                        else if (popup_casa == 2) {
+                            tabela_rh[k] = (tabela_rh[k] + 1) % 3;
+                            if (tabela_certa(tabela_rh, gabarito_rh)) {
+                                casa_ok[2] = 1;
+                            }
+                        }
+                        else if (popup_casa == 3) {
+                            tabela_alb[k] = (tabela_alb[k] + 1) % 4;
+                            if (tabela_certa(tabela_alb, gabarito_alb)) {
+                                casa_ok[3] = 1;
+                            }
+                        }
+                        else if (popup_casa == 4) {
+                            tabela_sexo[k] = (tabela_sexo[k] + 1) % 3;
+                            if (tabela_certa(tabela_sexo, gabarito_sexo)) {
+                                casa_ok[4] = 1;
+                            }
+                        }
+                    }
                 }
             }
+
+            // SOLTAR A IMAGEM NA AREA DE RESPOSTA DA CASA AMARELA
             if (event.type == ALLEGRO_EVENT_MOUSE_BUTTON_UP &&
-                event.mouse.button == 1 &&
-                arrastando_cromossomo == 1) {
+                event.mouse.button == 1 && arrastando_cromossomo) {
 
                 mouse_x = event.mouse.x;
                 mouse_y = event.mouse.y;
 
-                // VERIFICA SE SOLTOU NO CAMPO DE RESPOSTA
                 if (mouse_x >= 390 && mouse_x <= 630 &&
                     mouse_y >= 520 && mouse_y <= 590) {
-
-                    // X DA MAE - RESPOSTA CORRETA
                     if (cromossomo_selecionado == 1) {
-
                         casa_ok[0] = 1;
-
-                        definir_mensagem(
-                            mensagem_casa,
-                            sizeof(mensagem_casa),
-                            "Correto! O menino herdou o X da mae."
-                        );
+                        definir_mensagem(mensagem_casa, sizeof(mensagem_casa), "");
                     }
-
-                    // Y DO PAI - RESPOSTA INCORRETA
                     else {
-
-                        definir_mensagem(
-                            mensagem_casa,
-                            sizeof(mensagem_casa),
-                            "Incorreto! Tente novamente."
-                        );
+                        definir_mensagem(mensagem_casa, sizeof(mensagem_casa),
+                            "Resposta incorreta. Tente novamente!");
                     }
                 }
-
-                // FINALIZA O ARRASTE
                 arrastando_cromossomo = 0;
                 cromossomo_selecionado = 0;
             }
 
-            // TECLADO
+            // TECLADO: abre e fecha as casas (tambem da para rever as ja concluidas)
             if (event.type == ALLEGRO_EVENT_KEY_DOWN) {
-
                 int tecla = event.keyboard.keycode;
 
-                // FECHAR COM E OU ESC
                 if (popup_casa == -1) {
-                    if (tecla == ALLEGRO_KEY_E &&
-                        casa_perto != -1 &&
-                        !casa_ok[casa_perto]) {
+                    if (tecla == ALLEGRO_KEY_E && casa_perto != -1) {
                         popup_casa = casa_perto;
-
-                        definir_mensagem(
-                            mensagem_casa,
-                            sizeof(mensagem_casa),
-                            "Digite 1, 2, 3 ou 4 para responder"
-                        );
+                        definir_mensagem(mensagem_casa, sizeof(mensagem_casa), "");
                     }
-
                 }
-                // SE O POP-UP ESTIVER ABERTO
-                else {
-                    if (tecla == ALLEGRO_KEY_E ||
-                        tecla == ALLEGRO_KEY_ESCAPE) {
-                        popup_casa = -1;
-                    }
-
-                    //RESPONDER COM 1, 2, 3 ou 4
-                    else if (!casa_ok[popup_casa]) {
-                        int resposta = tecla_resposta(tecla);
-
-                        if (resposta != 0) {
-                            if (resposta == respostas_casas[popup_casa]) {
-                                casa_ok[popup_casa] = 1;
-
-                                definir_mensagem(
-                                    mensagem_casa,
-                                    sizeof(mensagem_casa),
-                                    "Resposta correta!"
-                                );
-                            }
-                            else {
-                                definir_mensagem(
-                                    mensagem_casa,
-                                    sizeof(mensagem_casa),
-                                    "Resposta incorreta! Tente novamente."
-                                );
-
-                            }
-                        }
-                    }
+                else if (tecla == ALLEGRO_KEY_E || tecla == ALLEGRO_KEY_ESCAPE) {
+                    popup_casa = -1;
+                    arrastando_cromossomo = 0;
+                    cromossomo_selecionado = 0;
                 }
             }
 
@@ -1760,6 +1931,24 @@ int main() {
                 }
 
                 animar(andando, &contador, &passo);
+
+                // CHEGOU PERTO DA SETA DA DIREITA: VOLTA PARA A FASE 1
+                if (popup_casa == -1 &&
+                    x + largura > SETA_FASE2_X - DISTANCIA_PERTO &&
+                    x < SETA_FASE2_X + SETA_FASE2_TAM + DISTANCIA_PERTO &&
+                    y + altura > SETA_FASE2_Y - DISTANCIA_PERTO &&
+                    y < SETA_FASE2_Y + SETA_FASE2_TAM + DISTANCIA_PERTO) {
+
+                    estado = ESTADO_FASE_1;
+
+                    x = ENTRADA_FASE1_X;
+                    y = ENTRADA_FASE1_Y;
+                    direcao = COL_ESQUERDA;
+                    popup_aberto = -1;
+                    local_perto = -1;
+
+                    continue;
+                }
 
                 // VERIFICA SE ESTA PERTO DE ALGUMA CASA
                 casa_perto = -1;
@@ -1784,11 +1973,49 @@ int main() {
                     }
                 }
 
+                // TODAS AS CASAS CONCLUIDAS E POP-UP FECHADO: VAI PARA O CERTIFICADO
+                if (total_casas == NUM_CASAS && popup_casa == -1) {
+
+                    if (!certificado) {
+                        certificado = criar_certificado(display, font);
+                    }
+
+                    estado = ESTADO_CERTIFICADO;
+
+                    continue;
+                }
+
                 // MAPA E PERSONAGEM
                 al_draw_bitmap(fundo_fase2, 0, 0, 0);
 
                 desenhar_personagem(sheet, direcao, andando,
-                    ciclo[passo], x, y, largura, altura);
+                    ciclo[passo], x, y);
+
+                // SETA PARA VOLTAR A FASE 1 (FICA PARADA)
+                al_draw_filled_rectangle(
+                    SETA_FASE2_X - 4, SETA_FASE2_Y - 22,
+                    SETA_FASE2_X + SETA_FASE2_TAM + 4, SETA_FASE2_Y - 4,
+                    al_map_rgba(0, 0, 0, 170)
+                );
+
+                al_draw_text(
+                    font,
+                    al_map_rgb(255, 255, 255),
+                    SETA_FASE2_X + SETA_FASE2_TAM / 2.0f,
+                    SETA_FASE2_Y - 17,
+                    ALLEGRO_ALIGN_CENTRE,
+                    "Fase 1"
+                );
+
+                al_draw_rotated_bitmap(
+                    seta,
+                    SETA_FASE2_TAM / 2.0f,
+                    SETA_FASE2_TAM / 2.0f,
+                    SETA_FASE2_X + SETA_FASE2_TAM / 2.0f,
+                    SETA_FASE2_Y + SETA_FASE2_TAM / 2.0f,
+                    1.5707963f,
+                    0
+                );
 
                 // PLACAR
                 al_draw_filled_rectangle(
@@ -1806,25 +2033,30 @@ int main() {
                     NUM_CASAS
                 );
 
-                if (total_casas == NUM_CASAS && popup_casa == -1) {
+                // DICA PARA ENTRAR NAS CASAS
+                if (casa_perto != -1 && popup_casa == -1) {
 
                     al_draw_filled_rectangle(
-                        162, 740, 862, 780,
+                        262, 740, 762, 780,
                         al_map_rgba(0, 0, 0, 180)
                     );
 
                     al_draw_text(
                         font,
-                        al_map_rgb(168, 230, 29),
+                        al_map_rgb(255, 255, 255),
                         LARGURA_TELA / 2,
                         756,
                         ALLEGRO_ALIGN_CENTRE,
-                        "PARABENS! Voce concluiu a Fase 2!"
+                        "Aperte E para entrar"
                     );
                 }
 
-                // POP-UP DO MINI JOGO
+                // =====================================
+                // POP-UP DO MINI JOGO (UMA UNICA TELA)
+                // =====================================
                 if (popup_casa != -1) {
+
+                    ALLEGRO_COLOR cor_texto = al_map_rgb(35, 65, 43);
 
                     al_draw_filled_rectangle(
                         0, 0,
@@ -1848,7 +2080,7 @@ int main() {
 
                     al_draw_textf(
                         font,
-                        al_map_rgb(35, 65, 43),
+                        cor_texto,
                         LARGURA_TELA / 2,
                         130,
                         ALLEGRO_ALIGN_CENTRE,
@@ -1858,7 +2090,7 @@ int main() {
 
                     al_draw_textf(
                         font,
-                        al_map_rgb(35, 65, 43),
+                        cor_texto,
                         LARGURA_TELA / 2,
                         155,
                         ALLEGRO_ALIGN_CENTRE,
@@ -1868,169 +2100,208 @@ int main() {
 
                     al_draw_multiline_text(
                         font,
-                        al_map_rgb(35, 65, 43),
-                        170, 230,
+                        cor_texto,
+                        170, 210,
                         680,
                         25,
                         ALLEGRO_ALIGN_LEFT,
                         perguntas_casas[popup_casa]
                     );
 
-                    if (!casa_ok[popup_casa]) {
-                        // CASA AMARELA - DALTONISMO
-                        if (popup_casa == 0) {
+                    // CASA AMARELA - DALTONISMO
+                    if (popup_casa == 0) {
 
-                            // IMAGEM DA MAE (substitui o cartao com X)
-                            al_draw_scaled_bitmap(
-                                img_mae,
-                                0, 0,
-                                al_get_bitmap_width(img_mae),
-                                al_get_bitmap_height(img_mae),
-                                357, 390,
-                                80, 70,
-                                0
-                            );
+                        // IMAGEM DA MAE
+                        al_draw_bitmap(img_mae, 357, 390, 0);
 
-                            // IMAGEM DO PAI (substitui o cartao com Y)
-                            al_draw_scaled_bitmap(
-                                img_pai,
-                                0, 0,
-                                al_get_bitmap_width(img_pai),
-                                al_get_bitmap_height(img_pai),
-                                587, 390,
-                                80, 70,
-                                0
-                            );
+                        // IMAGEM DO PAI
+                        al_draw_bitmap(img_pai, 587, 390, 0);
 
-                            // CAMPO DE RESPOSTA
-                            al_draw_filled_rounded_rectangle(
-                                390, 520, 630, 590,
-                                10, 10,
-                                al_map_rgb(255, 255, 255)
-                            );
+                        // CAMPO DE RESPOSTA
+                        al_draw_filled_rounded_rectangle(
+                            390, 520, 630, 590,
+                            10, 10,
+                            al_map_rgb(255, 255, 255)
+                        );
 
-                            al_draw_rounded_rectangle(
-                                390, 520, 630, 590,
-                                10, 10,
-                                al_map_rgb(22, 163, 74),
-                                3
-                            );
+                        al_draw_rounded_rectangle(
+                            390, 520, 630, 590,
+                            10, 10,
+                            al_map_rgb(22, 163, 74),
+                            3
+                        );
 
+                        if (casa_ok[0]) {
+                            // RESPOSTA CERTA FICA DENTRO DO CAMPO
+                            al_draw_bitmap(img_mae, 470, 520, 0);
+                        }
+                        else {
                             al_draw_text(
                                 font,
-                                al_map_rgb(35, 65, 43),
-                                510, 540,
+                                cor_texto,
+                                510, 551,
                                 ALLEGRO_ALIGN_CENTRE,
                                 "CAMPO DE RESPOSTA"
                             );
-
-                            // CROMOSSOMO ACOMPANHA O MOUSE
-                            if (arrastando_cromossomo == 1) {
-
-                                // A IMAGEM DA MAE ACOMPANHA O MOUSE
-                                if (cromossomo_selecionado == 1) {
-                                    al_draw_scaled_bitmap(
-                                        img_mae,
-                                        0, 0,
-                                        al_get_bitmap_width(img_mae),
-                                        al_get_bitmap_height(img_mae),
-                                        mouse_x - 40, mouse_y - 35,
-                                        80, 70,
-                                        0
-                                    );
-                                }
-
-                                // A IMAGEM DO PAI ACOMPANHA O MOUSE
-                                else if (cromossomo_selecionado == 2) {
-                                    al_draw_scaled_bitmap(
-                                        img_pai,
-                                        0, 0,
-                                        al_get_bitmap_width(img_pai),
-                                        al_get_bitmap_height(img_pai),
-                                        mouse_x - 40, mouse_y - 35,
-                                        80, 70,
-                                        0
-                                    );
-                                }
-
-                            }
                         }
 
+                        // IMAGEM ACOMPANHA O MOUSE ENQUANTO ARRASTA
+                        if (arrastando_cromossomo == 1) {
 
-                        // OUTRAS CASAS - MANTEM AS ALTERNATIVAS ANTIGAS
-                        else {
-
-                            for (int i = 0; i < 4; i++) {
-
-                                float y_alt = 370 + i * 48;
-
-                                al_draw_filled_rounded_rectangle(
-                                    190, y_alt,
-                                    834, y_alt + 36,
-                                    7, 7,
-                                    al_map_rgb(255, 255, 255)
-                                );
-
-                                al_draw_rounded_rectangle(
-                                    190, y_alt,
-                                    834, y_alt + 36,
-                                    7, 7,
-                                    al_map_rgb(130, 160, 125),
-                                    2
-                                );
-
-                                al_draw_text(
-                                    font,
-                                    al_map_rgb(35, 65, 43),
-                                    215,
-                                    y_alt + 11,
-                                    ALLEGRO_ALIGN_LEFT,
-                                    alternativas_casas[popup_casa][i]
-                                );
+                            if (cromossomo_selecionado == 1) {
+                                al_draw_bitmap(img_mae,
+                                    mouse_x - 40, mouse_y - 35, 0);
+                            }
+                            else if (cromossomo_selecionado == 2) {
+                                al_draw_bitmap(img_pai,
+                                    mouse_x - 40, mouse_y - 35, 0);
                             }
                         }
                     }
 
+                    // CASAS ROSA, VERDE, AZUL E VERMELHA: QUADROS 2x2
                     else {
+                        const float tx[4] = { 400, 520, 400, 520 };
+                        const float ty[4] = { 365, 365, 485, 485 };
+                        int* tabela = NULL;
 
-                        // EXPLICACAO DEPOIS DE ACERTAR
+                        if (popup_casa == 1) tabela = tabela_abo;
+                        if (popup_casa == 2) tabela = tabela_rh;
+                        if (popup_casa == 3) tabela = tabela_alb;
+                        if (popup_casa == 4) tabela = tabela_sexo;
+
+                        // CABECALHOS DOS PAIS
+                        if (popup_casa == 1) {
+                            al_draw_text(font, cor_texto, 455, 330, ALLEGRO_ALIGN_CENTRE, "IA");
+                            al_draw_text(font, cor_texto, 575, 330, ALLEGRO_ALIGN_CENTRE, "IB");
+                            al_draw_text(font, cor_texto, 365, 400, ALLEGRO_ALIGN_CENTRE, "i");
+                            al_draw_text(font, cor_texto, 365, 520, ALLEGRO_ALIGN_CENTRE, "i");
+                        }
+                        else if (popup_casa == 2) {
+                            al_draw_text(font, cor_texto, 455, 330, ALLEGRO_ALIGN_CENTRE, "R");
+                            al_draw_text(font, cor_texto, 575, 330, ALLEGRO_ALIGN_CENTRE, "r");
+                            al_draw_text(font, cor_texto, 365, 400, ALLEGRO_ALIGN_CENTRE, "r");
+                            al_draw_text(font, cor_texto, 365, 520, ALLEGRO_ALIGN_CENTRE, "r");
+                        }
+                        else if (popup_casa == 3) {
+                            al_draw_text(font, cor_texto, 455, 330, ALLEGRO_ALIGN_CENTRE, "A");
+                            al_draw_text(font, cor_texto, 575, 330, ALLEGRO_ALIGN_CENTRE, "a");
+                            al_draw_text(font, cor_texto, 365, 400, ALLEGRO_ALIGN_CENTRE, "A");
+                            al_draw_text(font, cor_texto, 365, 520, ALLEGRO_ALIGN_CENTRE, "a");
+                        }
+                        else {
+                            al_draw_text(font, cor_texto, 455, 330, ALLEGRO_ALIGN_CENTRE, "X");
+                            al_draw_text(font, cor_texto, 575, 330, ALLEGRO_ALIGN_CENTRE, "Y");
+                            al_draw_text(font, cor_texto, 365, 400, ALLEGRO_ALIGN_CENTRE, "X");
+                            al_draw_text(font, cor_texto, 365, 520, ALLEGRO_ALIGN_CENTRE, "X");
+                        }
+
+                        // QUADRADOS CLICAVEIS
+                        for (int k = 0; k < 4; k++) {
+                            float x1 = tx[k % 2];
+                            float y1 = ty[k];
+
+                            al_draw_filled_rectangle(x1, y1, x1 + 110, y1 + 110,
+                                al_map_rgb(255, 255, 255));
+                            al_draw_rectangle(x1, y1, x1 + 110, y1 + 110,
+                                al_map_rgb(60, 90, 65), 3);
+
+                            if (popup_casa == 1 && tabela[k] != 0) {
+                                al_draw_text(font, cor_texto, x1 + 55, y1 + 45,
+                                    ALLEGRO_ALIGN_CENTRE,
+                                    tabela[k] == 1 ? "IAi" : "IBi");
+                            }
+                            else if (popup_casa == 2 && tabela[k] != 0) {
+                                al_draw_text(font, cor_texto, x1 + 55, y1 + 45,
+                                    ALLEGRO_ALIGN_CENTRE,
+                                    tabela[k] == 1 ? "Rr" : "rr");
+                            }
+                            else if (popup_casa == 4 && tabela[k] != 0) {
+                                al_draw_text(font, cor_texto, x1 + 55, y1 + 45,
+                                    ALLEGRO_ALIGN_CENTRE,
+                                    tabela[k] == 1 ? "XX" : "XY");
+                            }
+                            else if (popup_casa == 3 && tabela[k] != 0) {
+                                // 1 = AA | 2 = Aa | 3 = aa (VER ORDEM DE img_albino)
+                                int personagem = tabela[k] - 1;
+                                const char* legenda[3] = { "AA", "Aa", "aa" };
+
+                                al_draw_bitmap(img_albino[personagem],
+                                    x1 + 18, y1 + 5, 0);
+                                al_draw_text(font, cor_texto, x1 + 55, y1 + 85,
+                                    ALLEGRO_ALIGN_CENTRE, legenda[personagem]);
+                            }
+                        }
+                    }
+
+                    // RESULTADO NA MESMA TELA: ERRO OU EXPLICACAO DEPOIS DE ACERTAR
+                    if (casa_ok[popup_casa]) {
+
                         al_draw_text(
                             font,
                             al_map_rgb(40, 120, 55),
                             LARGURA_TELA / 2,
-                            370,
+                            603,
                             ALLEGRO_ALIGN_CENTRE,
                             "RESPOSTA CORRETA!"
                         );
 
                         al_draw_multiline_text(
                             font,
-                            al_map_rgb(35, 65, 43),
-                            170, 410,
+                            cor_texto,
+                            170, 622,
                             680,
-                            25,
+                            14,
                             ALLEGRO_ALIGN_LEFT,
                             explicacoes_casas[popup_casa]
+                        );
+                    }
+                    else if (mensagem_casa[0] != '\0') {
+
+                        al_draw_text(
+                            font,
+                            al_map_rgb(170, 50, 40),
+                            LARGURA_TELA / 2,
+                            603,
+                            ALLEGRO_ALIGN_CENTRE,
+                            mensagem_casa
                         );
                     }
 
                     al_draw_text(
                         font,
-                        al_map_rgb(35, 65, 43),
+                        cor_texto,
                         LARGURA_TELA / 2,
-                        600,
-                        ALLEGRO_ALIGN_CENTRE,
-                        mensagem_casa
-                    );
-
-                    al_draw_text(
-                        font,
-                        al_map_rgb(35, 65, 43),
-                        LARGURA_TELA / 2,
-                        660,
+                        675,
                         ALLEGRO_ALIGN_CENTRE,
                         "Aperte E ou ESC para fechar"
                     );
+                }
+
+                al_flip_display();
+            }
+        }
+
+        // =====================================
+        // CERTIFICADO FINAL
+        // =====================================
+        else if (estado == ESTADO_CERTIFICADO) {
+
+            // ENTER OU ESC FECHAM O JOGO
+            if (event.type == ALLEGRO_EVENT_KEY_DOWN &&
+                (event.keyboard.keycode == ALLEGRO_KEY_ENTER ||
+                    event.keyboard.keycode == ALLEGRO_KEY_PAD_ENTER ||
+                    event.keyboard.keycode == ALLEGRO_KEY_ESCAPE)) {
+                break;
+            }
+
+            if (event.type == ALLEGRO_EVENT_TIMER) {
+
+                if (certificado) {
+                    al_draw_bitmap(certificado, 0, 0, 0);
+                }
+                else {
+                    al_clear_to_color(al_map_rgb(255, 255, 255));
                 }
 
                 al_flip_display();
@@ -2041,15 +2312,18 @@ int main() {
     // =====================================
     // LIBERAR MEMORIA
     // =====================================
-    al_destroy_bitmap(titulo);
+    al_destroy_bitmap(titulo);          // JA PODE TER SIDO LIBERADO (NULL E SEGURO)
+    al_destroy_bitmap(certificado);
     al_destroy_bitmap(seta);
-    al_destroy_bitmap(sheet_pedro);
-    al_destroy_bitmap(sheet_amanda);
+    al_destroy_bitmap(sheet);
     al_destroy_bitmap(fundo);
     al_destroy_bitmap(fundo_fazenda);
     al_destroy_bitmap(fundo_fase2);
     al_destroy_bitmap(img_mae);
     al_destroy_bitmap(img_pai);
+    for (int i = 0; i < 3; i++) {
+        al_destroy_bitmap(img_albino[i]);
+    }
     al_destroy_bitmap(img_vagem[0]);
 
     for (int i = 0; i < NUM_ERVILHAS; i++) {
