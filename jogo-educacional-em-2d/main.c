@@ -695,6 +695,14 @@ int main() {
 
     al_set_window_title(display, "PixelGENETICS");
 
+    // ICONE DA JANELA (CANTO DE CIMA E BARRA DE TAREFAS)
+    // SE O ARQUIVO NAO EXISTIR, O JOGO CONTINUA COM O ICONE PADRAO
+    ALLEGRO_BITMAP* icone = al_load_bitmap("icone.png");
+
+    if (icone) {
+        al_set_display_icon(display, icone);
+    }
+
 #if ECONOMIZAR_MEMORIA_VIDEO
     // NAO GUARDA UMA COPIA EXTRA DE CADA IMAGEM NA MEMORIA RAM
     al_set_new_bitmap_flags(ALLEGRO_NO_PRESERVE_TEXTURE);
@@ -3086,6 +3094,7 @@ int main() {
     al_destroy_font(font);
     al_destroy_timer(timer);
     al_destroy_event_queue(event_queue);
+    al_destroy_bitmap(icone);       // NULL E SEGURO
     al_destroy_display(display);
 
     return 0;

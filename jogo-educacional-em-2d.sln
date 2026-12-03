@@ -5,6 +5,8 @@ VisualStudioVersion = 17.0.31903.59
 MinimumVisualStudioVersion = 10.0.40219.1
 Project("{8BC9CEB8-8B4A-11D0-8D11-00A0C91BC942}") = "jogo-educacional-em-2d", "jogo-educacional-em-2d\jogo-educacional-em-2d.vcxproj", "{FC227168-956A-4916-A9EA-B8CE4D53D113}"
 EndProject
+Project("{54435603-DBB4-11D2-8724-00A0C9A8B90C}") = "InstaladorPixelGENETICS", "InstaladorPixelGENETICS\InstaladorPixelGENETICS.vdproj", "{C4C9B0C1-EFB8-D104-B5AE-08ED02CE6D0D}"
+EndProject
 Global
 	GlobalSection(SolutionConfigurationPlatforms) = preSolution
 		Debug|x64 = Debug|x64
@@ -21,8 +23,16 @@ Global
 		{FC227168-956A-4916-A9EA-B8CE4D53D113}.Release|x64.Build.0 = Release|x64
 		{FC227168-956A-4916-A9EA-B8CE4D53D113}.Release|x86.ActiveCfg = Release|Win32
 		{FC227168-956A-4916-A9EA-B8CE4D53D113}.Release|x86.Build.0 = Release|Win32
+		{C4C9B0C1-EFB8-D104-B5AE-08ED02CE6D0D}.Debug|x64.ActiveCfg = Debug
+		{C4C9B0C1-EFB8-D104-B5AE-08ED02CE6D0D}.Debug|x86.ActiveCfg = Debug
+		{C4C9B0C1-EFB8-D104-B5AE-08ED02CE6D0D}.Release|x64.ActiveCfg = Release
+		{C4C9B0C1-EFB8-D104-B5AE-08ED02CE6D0D}.Release|x64.Build.0 = Release
+		{C4C9B0C1-EFB8-D104-B5AE-08ED02CE6D0D}.Release|x86.ActiveCfg = Release
 	EndGlobalSection
 	GlobalSection(SolutionProperties) = preSolution
 		HideSolutionNode = FALSE
+	EndGlobalSection
+	GlobalSection(ExtensibilityGlobals) = postSolution
+		SolutionGuid = {EA996F97-BDAB-4164-868D-F25CD5B2BEED}
 	EndGlobalSection
 EndGlobal
