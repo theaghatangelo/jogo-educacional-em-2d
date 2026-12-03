@@ -2239,6 +2239,9 @@ int main() {
 
                             texto_grande(font, al_map_rgb(255, 230, 80),
                                 BOIA_X, boia_y - 70, 3, "GLUP GLUP!");
+
+                            texto_grande(font, branco,
+                                BOIA_X, BOIA_Y + 50, 2, "APERTE ESPACO!");
                         }
                         else if (lago_estado == LAGO_PESCOU) {
 
@@ -2292,41 +2295,52 @@ int main() {
 
                         // ---------- TEXTOS EMBAIXO DA AGUA ----------
 
-                        // RESULTADO DO ULTIMO PEIXE PESCADO
-                        if (peixe_selecionado == -1) {
+                        // FAIXA ESCURA COM A DICA (OU A CONCLUSAO, SE JA PESCOU TODOS)
+                        al_draw_filled_rectangle(
+                            AGUA_X1, 572, AGUA_X2, 604,
+                            al_map_rgba(0, 0, 0, 200)
+                        );
 
-                            al_draw_text(
-                                font, branco,
-                                LARGURA_TELA / 2, 580,
-                                ALLEGRO_ALIGN_CENTRE,
-                                "Espere o GLUP GLUP e aperte ESPACO para pescar!"
-                            );
-                        }
-                        else if (peixes[peixe_selecionado].genotipo == 0) {
+                        if (total_pescados < NUM_PEIXES) {
 
-                            al_draw_text(
-                                font, al_map_rgb(168, 230, 29),
-                                LARGURA_TELA / 2, 580,
-                                ALLEGRO_ALIGN_CENTRE,
-                                "ESCURO - AA: dois genes dominantes (A)"
-                            );
-                        }
-                        else if (peixes[peixe_selecionado].genotipo == 1) {
-
-                            al_draw_text(
-                                font, al_map_rgb(168, 230, 29),
-                                LARGURA_TELA / 2, 580,
-                                ALLEGRO_ALIGN_CENTRE,
-                                "ESCURO - Aa: o A (dominante) esconde o a"
-                            );
+                            texto_grande(font, al_map_rgb(255, 230, 80),
+                                LARGURA_TELA / 2, 580, 2,
+                                "Aperte ESPACO no GLUP GLUP!");
                         }
                         else {
 
                             al_draw_text(
-                                font, al_map_rgb(255, 194, 14),
-                                LARGURA_TELA / 2, 580,
+                                font, al_map_rgb(120, 200, 255),
+                                LARGURA_TELA / 2, 584,
                                 ALLEGRO_ALIGN_CENTRE,
-                                "DOURADO - aa: recessivo, so aparece com dois a"
+                                "Repare: peixes escuros iguais podem ser AA ou Aa!"
+                            );
+                        }
+
+                        // RESULTADO DO ULTIMO PEIXE PESCADO
+                        if (peixe_selecionado != -1) {
+
+                            const char* resultado;
+                            ALLEGRO_COLOR cor_resultado;
+
+                            if (peixes[peixe_selecionado].genotipo == 0) {
+                                resultado = "ESCURO - AA: dois genes dominantes (A)";
+                                cor_resultado = al_map_rgb(168, 230, 29);
+                            }
+                            else if (peixes[peixe_selecionado].genotipo == 1) {
+                                resultado = "ESCURO - Aa: o A (dominante) esconde o a";
+                                cor_resultado = al_map_rgb(168, 230, 29);
+                            }
+                            else {
+                                resultado = "DOURADO - aa: recessivo, so aparece com dois a";
+                                cor_resultado = al_map_rgb(255, 194, 14);
+                            }
+
+                            al_draw_text(
+                                font, cor_resultado,
+                                LARGURA_TELA / 2, 615,
+                                ALLEGRO_ALIGN_CENTRE,
+                                resultado
                             );
                         }
 
@@ -2343,25 +2357,14 @@ int main() {
 
                         al_draw_text(
                             font, branco,
-                            LARGURA_TELA / 2, 605,
+                            LARGURA_TELA / 2, 640,
                             ALLEGRO_ALIGN_CENTRE,
                             contagem_peixes
                         );
 
-                        // PESCOU TODOS: MOSTRA A CONCLUSAO
-                        if (total_pescados == NUM_PEIXES) {
-
-                            al_draw_text(
-                                font, al_map_rgb(120, 200, 255),
-                                LARGURA_TELA / 2, 630,
-                                ALLEGRO_ALIGN_CENTRE,
-                                "Repare: peixes escuros iguais podem ser AA ou Aa!"
-                            );
-                        }
-
                         al_draw_text(
                             font, branco,
-                            LARGURA_TELA / 2, 660,
+                            LARGURA_TELA / 2, 670,
                             ALLEGRO_ALIGN_CENTRE,
                             "Aperte E ou ESC para fechar"
                         );
