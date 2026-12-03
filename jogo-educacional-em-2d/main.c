@@ -53,6 +53,10 @@
 #define BOIA_X 512      // POSICAO DA BOIA (MEIO DA AGUA)
 #define BOIA_Y 330
 #define NUM_BOLHAS 12   // BOLHINHAS DE ENFEITE SUBINDO NA AGUA
+#define VARA_CABO_X 960 // VARA DE PESCA: PONTA DO CABO (FORA DA AGUA, A DIREITA)
+#define VARA_CABO_Y 560
+#define VARA_PONTA_X 600 // PONTA DA VARA (EM CIMA DA AGUA)
+#define VARA_PONTA_Y 90
 
 // ESTADOS DA PESCARIA
 #define LAGO_ESPERA 0   // AGUA CALMA, ESPERANDO O PEIXE
@@ -2140,10 +2144,11 @@ int main() {
                             branco, 4
                         );
 
+                        // TITULO A ESQUERDA (PARA A LINHA DA VARA NAO PASSAR POR CIMA)
                         al_draw_text(
                             font, branco,
-                            LARGURA_TELA / 2, AGUA_Y1 - 30,
-                            ALLEGRO_ALIGN_CENTRE,
+                            AGUA_X1, AGUA_Y1 - 30,
+                            ALLEGRO_ALIGN_LEFT,
                             "LAGO - PESCARIA GENETICA"
                         );
 
@@ -2165,27 +2170,68 @@ int main() {
                             );
                         }
 
-                        // ---------- BOIA E LINHA DE PESCA ----------
+                        // ---------- VARA, LINHA E BOIA ----------
                         float boia_y = BOIA_Y;
+                        float ponta_y = VARA_PONTA_Y;
 
-                        // NO GLUP A BOIA AFUNDA E SOBE RAPIDINHO
+                        // NO GLUP A BOIA AFUNDA E A PONTA DA VARA TREME JUNTO
                         if (lago_estado == LAGO_GLUP) {
-                            boia_y += ((lago_contador / 4) % 2) * 8;
+                            float tremida = ((lago_contador / 4) % 2) * 8;
+                            boia_y += tremida;
+                            ponta_y += tremida;
                         }
 
-                        // LINHA (DO TOPO DA AGUA ATE A BOIA)
-                        al_draw_line(
-                            BOIA_X, AGUA_Y1, BOIA_X, boia_y - 10,
-                            al_map_rgb(230, 230, 230), 1
-                        );
+                        // PONTOS AO LONGO DA VARA (CABO -> PONTA)
+                        // 25% = FIM DO CABO E MOLINETE | 60% = ONDE A VARA AFINA
+                        float dx = VARA_PONTA_X - VARA_CABO_X;
+                        float dy = ponta_y - VARA_CABO_Y;
+                        float cabo_fim_x = VARA_CABO_X + dx * 0.25f;
+                        float cabo_fim_y = VARA_CABO_Y + dy * 0.25f;
+                        float meio_x = VARA_CABO_X + dx * 0.60f;
+                        float meio_y = VARA_CABO_Y + dy * 0.60f;
 
-                        // BOIA: BRANCA EMBAIXO E VERMELHA EM CIMA
-                        al_draw_filled_circle(BOIA_X, boia_y, 10, branco);
-                        al_draw_filled_pieslice(
-                            BOIA_X, boia_y, 10,
-                            ALLEGRO_PI, ALLEGRO_PI,
-                            al_map_rgb(220, 40, 40)
-                        );
+                        // VARA: GROSSA PERTO DO CABO E FINA NA PONTA
+                        al_draw_line(cabo_fim_x, cabo_fim_y, meio_x, meio_y,
+                            al_map_rgb(140, 85, 35), 6);
+                        al_draw_line(meio_x, meio_y, VARA_PONTA_X, ponta_y,
+                            al_map_rgb(140, 85, 35), 3);
+
+                        // CABO (PARTE ESCURA ONDE SE SEGURA)
+                        al_draw_line(VARA_CABO_X, VARA_CABO_Y, cabo_fim_x, cabo_fim_y,
+                            al_map_rgb(60, 40, 20), 10);
+
+                        // MOLINETE (CARRETILHA REDONDA NO FIM DO CABO)
+                        al_draw_filled_circle(cabo_fim_x, cabo_fim_y + 12, 10,
+                            al_map_rgb(150, 150, 160));
+                        al_draw_filled_circle(cabo_fim_x, cabo_fim_y + 12, 4,
+                            al_map_rgb(70, 70, 80));
+
+                        if (lago_estado == LAGO_PESCOU) {
+
+                            // PESCOU: A LINHA VAI ATE A BOCA DO PEIXE (SEM BOIA)
+                            al_draw_line(
+                                VARA_PONTA_X, ponta_y,
+                                BOIA_X + 56, BOIA_Y - 70,
+                                al_map_rgb(230, 230, 230), 1
+                            );
+                        }
+                        else {
+
+                            // LINHA (DA PONTA DA VARA ATE A BOIA)
+                            al_draw_line(
+                                VARA_PONTA_X, ponta_y,
+                                BOIA_X, boia_y - 10,
+                                al_map_rgb(230, 230, 230), 1
+                            );
+
+                            // BOIA: BRANCA EMBAIXO E VERMELHA EM CIMA
+                            al_draw_filled_circle(BOIA_X, boia_y, 10, branco);
+                            al_draw_filled_pieslice(
+                                BOIA_X, boia_y, 10,
+                                ALLEGRO_PI, ALLEGRO_PI,
+                                al_map_rgb(220, 40, 40)
+                            );
+                        }
 
                         // ---------- O QUE APARECE EM CADA ESTADO ----------
                         if (lago_estado == LAGO_GLUP) {
