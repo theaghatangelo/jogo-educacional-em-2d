@@ -39,7 +39,7 @@
 #define FAZ_Y 140
 #define ERVILHA_TAM 100
 
-// LAGO: CLIQUE NO LAGO PARA VER OS PEIXES NADANDO
+// LAGO: CHEGUE PERTO E APERTE E PARA PESCAR
 #define POPUP_LAGO 3    // NUMERO DO POP-UP DO LAGO (0, 1 E 2 JA SAO USADOS)
 #define LAGO_X1 31      // AREA DO LAGO NO MAPA (MESMA DA HITBOX)
 #define LAGO_Y1 212
@@ -890,6 +890,7 @@ int main() {
     int trigo_coletado = 0;         // 1 = PEGOU O TRIGO NO CAMPO
     int vaca_alimentada = 0;        // 1 = JA DEU O TRIGO PARA A VACA
     int vaca_perto = 0;             // 1 = PERSONAGEM ESTA PERTO DA VACA
+    int lago_perto = 0;             // 1 = PERSONAGEM ESTA PERTO DO LAGO
 
     // =====================================
     // CASA: JOGO DAS ERVILHAS E VAGENS
@@ -1248,6 +1249,13 @@ int main() {
                             lab_caso = -1;
                         }
                     }
+                    // LAGO: ABRE A PESCARIA COM A AGUA CALMA E UMA ESPERA SORTEADA
+                    else if (lago_perto) {
+
+                        popup_aberto = POPUP_LAGO;
+                        lago_estado = LAGO_ESPERA;
+                        lago_contador = ESPERA_MIN + rand() % ESPERA_SORTE;
+                    }
                     // EASTER EGG: DA O TRIGO PARA A VACA
                     else if (vaca_perto && trigo_coletado && !vaca_alimentada) {
 
@@ -1261,24 +1269,6 @@ int main() {
                 if (event.keyboard.keycode == ALLEGRO_KEY_ESCAPE) {
                     popup_aberto = -1;
                 }
-            }
-
-            // =====================================
-            // CLIQUE NO LAGO: ABRE A PESCARIA
-            // =====================================
-            if (event.type == ALLEGRO_EVENT_MOUSE_BUTTON_DOWN &&
-                event.mouse.button == 1 &&
-                popup_aberto == -1 &&
-                event.mouse.x >= LAGO_X1 &&
-                event.mouse.x <= LAGO_X2 &&
-                event.mouse.y >= LAGO_Y1 &&
-                event.mouse.y <= LAGO_Y2) {
-
-                popup_aberto = POPUP_LAGO;
-
-                // COMECA COM A AGUA CALMA E UMA ESPERA SORTEADA
-                lago_estado = LAGO_ESPERA;
-                lago_contador = ESPERA_MIN + rand() % ESPERA_SORTE;
             }
 
             // =====================================
@@ -1494,6 +1484,13 @@ int main() {
                     }
                 }
 
+                // VERIFICA SE ESTA PERTO DO LAGO
+                lago_perto =
+                    x + largura > LAGO_X1 - DISTANCIA_PERTO &&
+                    x < LAGO_X2 + DISTANCIA_PERTO &&
+                    y + altura > LAGO_Y1 - DISTANCIA_PERTO &&
+                    y < LAGO_Y2 + DISTANCIA_PERTO;
+
                 // VERIFICA SE ESTA PERTO DA VACA
                 vaca_perto =
                     x + largura > VACA_X1 - DISTANCIA_PERTO &&
@@ -1546,10 +1543,7 @@ int main() {
                 // DICA DO LAGO (QUANDO O PERSONAGEM ESTA PERTO DELE)
                 if (local_perto == -1 &&
                     popup_aberto == -1 &&
-                    x + largura > LAGO_X1 - DISTANCIA_PERTO &&
-                    x < LAGO_X2 + DISTANCIA_PERTO &&
-                    y + altura > LAGO_Y1 - DISTANCIA_PERTO &&
-                    y < LAGO_Y2 + DISTANCIA_PERTO) {
+                    lago_perto) {
 
                     al_draw_filled_rectangle(
                         262, 740, 762, 780,
@@ -1562,7 +1556,7 @@ int main() {
                         LARGURA_TELA / 2,
                         756,
                         ALLEGRO_ALIGN_CENTRE,
-                        "Clique no lago para pescar"
+                        "Aperte E para pescar"
                     );
                 }
 
