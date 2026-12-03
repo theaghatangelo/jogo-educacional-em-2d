@@ -37,6 +37,18 @@
 #define FAZ_Y 140
 #define ERVILHA_TAM 100
 
+// LAGO: CLIQUE NO LAGO PARA VER OS PEIXES NADANDO
+#define POPUP_LAGO 3    // NUMERO DO POP-UP DO LAGO (0, 1 E 2 JA SAO USADOS)
+#define LAGO_X1 31      // AREA DO LAGO NO MAPA (MESMA DA HITBOX)
+#define LAGO_Y1 212
+#define LAGO_X2 178
+#define LAGO_Y2 305
+#define NUM_PEIXES 6
+#define AGUA_X1 212     // RETANGULO DA AGUA DENTRO DO POP-UP
+#define AGUA_Y1 180
+#define AGUA_X2 812
+#define AGUA_Y2 580
+
 // CASA: TABELAS DE ERVILHAS E VAGENS
 #define TAB_CAB 32      // TAMANHO DO CABECALHO (LETRAS)
 #define TAB_CEL 100     // TAMANHO DE CADA CELULA
@@ -93,6 +105,15 @@ typedef struct {
     int dominante;
     int coletada;
 } Ervilha;
+
+// PEIXES DO LAGO
+// GENOTIPO: 0 = AA (ESCURO) | 1 = Aa (ESCURO) | 2 = aa (DOURADO)
+typedef struct {
+    float x, y;     // POSICAO DO PEIXE (CENTRO DO CORPO)
+    float vel;      // VELOCIDADE (POSITIVA = DIREITA, NEGATIVA = ESQUERDA)
+    int genotipo;
+    int pescado;    // 1 = JA FOI PESCADO
+} Peixe;
 
 // =====================================
 // CARREGAMENTO ECONOMICO DE IMAGENS
@@ -750,6 +771,17 @@ int main() {
     int local_perto = -1;
     int popup_aberto = -1;
 
+    // PEIXES DO LAGO: { x, y, velocidade, genotipo, pescado }
+    Peixe peixes[NUM_PEIXES] = {
+        { 300, 240,  1.5f, 0, 0 },  // ESCURO AA
+        { 600, 300, -1.0f, 1, 0 },  // ESCURO Aa
+        { 420, 370,  2.0f, 2, 0 },  // DOURADO aa
+        { 700, 430, -1.8f, 1, 0 },  // ESCURO Aa
+        { 350, 490,  1.2f, 0, 0 },  // ESCURO AA
+        { 550, 540, -2.2f, 2, 0 }   // DOURADO aa
+    };
+    int peixe_selecionado = -1;     // ULTIMO PEIXE PESCADO (-1 = NENHUM)
+
     // =====================================
     // CASA: JOGO DAS ERVILHAS E VAGENS
     // =====================================
@@ -1116,6 +1148,41 @@ int main() {
             }
 
             // =====================================
+            // CLIQUE NO LAGO: ABRE A PESCARIA
+            // =====================================
+            if (event.type == ALLEGRO_EVENT_MOUSE_BUTTON_DOWN &&
+                event.mouse.button == 1 &&
+                popup_aberto == -1 &&
+                event.mouse.x >= LAGO_X1 &&
+                event.mouse.x <= LAGO_X2 &&
+                event.mouse.y >= LAGO_Y1 &&
+                event.mouse.y <= LAGO_Y2) {
+
+                popup_aberto = POPUP_LAGO;
+            }
+
+            // =====================================
+            // CLIQUE NOS PEIXES: PESCA O PEIXE
+            // =====================================
+            else if (event.type == ALLEGRO_EVENT_MOUSE_BUTTON_DOWN &&
+                event.mouse.button == 1 &&
+                popup_aberto == POPUP_LAGO) {
+
+                for (int i = 0; i < NUM_PEIXES; i++) {
+
+                    // AREA DO PEIXE: CORPO + RABO
+                    if (event.mouse.x >= peixes[i].x - 45 &&
+                        event.mouse.x <= peixes[i].x + 45 &&
+                        event.mouse.y >= peixes[i].y - 20 &&
+                        event.mouse.y <= peixes[i].y + 20) {
+
+                        peixes[i].pescado = 1;
+                        peixe_selecionado = i;
+                    }
+                }
+            }
+
+            // =====================================
             // CLIQUE NAS ERVILHAS DA FAZENDA
             // =====================================
             if (event.type == ALLEGRO_EVENT_MOUSE_BUTTON_DOWN &&
@@ -1315,6 +1382,29 @@ int main() {
                         756,
                         ALLEGRO_ALIGN_CENTRE,
                         "Aperte E para entrar"
+                    );
+                }
+
+                // DICA DO LAGO (QUANDO O PERSONAGEM ESTA PERTO DELE)
+                if (local_perto == -1 &&
+                    popup_aberto == -1 &&
+                    x + largura > LAGO_X1 - DISTANCIA_PERTO &&
+                    x < LAGO_X2 + DISTANCIA_PERTO &&
+                    y + altura > LAGO_Y1 - DISTANCIA_PERTO &&
+                    y < LAGO_Y2 + DISTANCIA_PERTO) {
+
+                    al_draw_filled_rectangle(
+                        262, 740, 762, 780,
+                        al_map_rgba(0, 0, 0, 180)
+                    );
+
+                    al_draw_text(
+                        font,
+                        al_map_rgb(255, 255, 255),
+                        LARGURA_TELA / 2,
+                        756,
+                        ALLEGRO_ALIGN_CENTRE,
+                        "Clique no lago para pescar"
                     );
                 }
 
@@ -1800,6 +1890,167 @@ int main() {
                         al_draw_text(
                             font, texto,
                             LARGURA_TELA / 2, 660,
+                            ALLEGRO_ALIGN_CENTRE,
+                            "Aperte E ou ESC para fechar"
+                        );
+                    }
+
+                    // =================================
+                    // LAGO - PESCARIA GENETICA
+                    // =================================
+                    else if (popup_aberto == POPUP_LAGO) {
+
+                        ALLEGRO_COLOR branco = al_map_rgb(255, 255, 255);
+                        ALLEGRO_COLOR preto = al_map_rgb(0, 0, 0);
+                        const char* nomes_genotipo[3] = { "AA", "Aa", "aa" };
+
+                        // AGUA DO LAGO
+                        al_draw_filled_rectangle(
+                            AGUA_X1, AGUA_Y1, AGUA_X2, AGUA_Y2,
+                            al_map_rgb(40, 110, 190)
+                        );
+
+                        al_draw_rectangle(
+                            AGUA_X1, AGUA_Y1, AGUA_X2, AGUA_Y2,
+                            branco, 4
+                        );
+
+                        al_draw_text(
+                            font, branco,
+                            LARGURA_TELA / 2, AGUA_Y1 - 30,
+                            ALLEGRO_ALIGN_CENTRE,
+                            "LAGO - PESCARIA GENETICA"
+                        );
+
+                        int total_pescados = 0;
+
+                        for (int i = 0; i < NUM_PEIXES; i++) {
+
+                            // MOVE O PEIXE
+                            peixes[i].x += peixes[i].vel;
+
+                            // CHEGOU NA BORDA DA AGUA: VIRA PARA O OUTRO LADO
+                            if (peixes[i].x < AGUA_X1 + 50 && peixes[i].vel < 0) {
+                                peixes[i].vel = -peixes[i].vel;
+                            }
+                            if (peixes[i].x > AGUA_X2 - 50 && peixes[i].vel > 0) {
+                                peixes[i].vel = -peixes[i].vel;
+                            }
+
+                            // LADO PARA ONDE O PEIXE OLHA (1 = DIREITA, -1 = ESQUERDA)
+                            float lado = (peixes[i].vel > 0) ? 1.0f : -1.0f;
+
+                            // COR: aa = DOURADO | AA OU Aa = ESCURO
+                            ALLEGRO_COLOR cor;
+                            if (peixes[i].genotipo == 2) {
+                                cor = al_map_rgb(255, 190, 40);
+                            }
+                            else {
+                                cor = al_map_rgb(50, 60, 80);
+                            }
+
+                            float px = peixes[i].x;
+                            float py = peixes[i].y;
+
+                            // RABO (TRIANGULO ATRAS DO CORPO)
+                            al_draw_filled_triangle(
+                                px - lado * 20, py,
+                                px - lado * 42, py - 14,
+                                px - lado * 42, py + 14,
+                                cor
+                            );
+
+                            // CORPO
+                            al_draw_filled_ellipse(px, py, 28, 14, cor);
+
+                            // OLHO
+                            al_draw_filled_circle(px + lado * 15, py - 4, 4, branco);
+                            al_draw_filled_circle(px + lado * 16, py - 4, 2, preto);
+
+                            // PEIXE JA PESCADO: MOSTRA O GENOTIPO EM CIMA DELE
+                            if (peixes[i].pescado) {
+
+                                total_pescados++;
+
+                                al_draw_text(
+                                    font, branco,
+                                    px, py - 32,
+                                    ALLEGRO_ALIGN_CENTRE,
+                                    nomes_genotipo[peixes[i].genotipo]
+                                );
+                            }
+                        }
+
+                        // RESULTADO DO ULTIMO PEIXE PESCADO
+                        if (peixe_selecionado == -1) {
+
+                            al_draw_text(
+                                font, branco,
+                                LARGURA_TELA / 2, 600,
+                                ALLEGRO_ALIGN_CENTRE,
+                                "Clique em um peixe para pescar!"
+                            );
+                        }
+                        else if (peixes[peixe_selecionado].genotipo == 0) {
+
+                            al_draw_text(
+                                font, al_map_rgb(168, 230, 29),
+                                LARGURA_TELA / 2, 600,
+                                ALLEGRO_ALIGN_CENTRE,
+                                "ESCURO - AA: dois genes dominantes (A)"
+                            );
+                        }
+                        else if (peixes[peixe_selecionado].genotipo == 1) {
+
+                            al_draw_text(
+                                font, al_map_rgb(168, 230, 29),
+                                LARGURA_TELA / 2, 600,
+                                ALLEGRO_ALIGN_CENTRE,
+                                "ESCURO - Aa: o A (dominante) esconde o a"
+                            );
+                        }
+                        else {
+
+                            al_draw_text(
+                                font, al_map_rgb(255, 194, 14),
+                                LARGURA_TELA / 2, 600,
+                                ALLEGRO_ALIGN_CENTRE,
+                                "DOURADO - aa: recessivo, so aparece com dois a"
+                            );
+                        }
+
+                        // CONTAGEM
+                        char contagem_peixes[40];
+
+                        snprintf(
+                            contagem_peixes,
+                            sizeof(contagem_peixes),
+                            "Pescados: %d/%d",
+                            total_pescados,
+                            NUM_PEIXES
+                        );
+
+                        al_draw_text(
+                            font, branco,
+                            LARGURA_TELA / 2, 630,
+                            ALLEGRO_ALIGN_CENTRE,
+                            contagem_peixes
+                        );
+
+                        // PESCOU TODOS: MOSTRA A CONCLUSAO
+                        if (total_pescados == NUM_PEIXES) {
+
+                            al_draw_text(
+                                font, al_map_rgb(120, 200, 255),
+                                LARGURA_TELA / 2, 660,
+                                ALLEGRO_ALIGN_CENTRE,
+                                "Repare: peixes escuros iguais podem ser AA ou Aa!"
+                            );
+                        }
+
+                        al_draw_text(
+                            font, branco,
+                            LARGURA_TELA / 2, 690,
                             ALLEGRO_ALIGN_CENTRE,
                             "Aperte E ou ESC para fechar"
                         );
