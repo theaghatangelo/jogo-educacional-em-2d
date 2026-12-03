@@ -49,6 +49,17 @@
 #define AGUA_X2 812
 #define AGUA_Y2 580
 
+// EASTER EGG: TRIGO ESCONDIDO NO CAMPO DE ERVILHAS + VACA
+#define POPUP_VACA 4                // NUMERO DO POP-UP DA VACA
+#define TRIGO_X (FAZ_X + 462)       // CANTO DE CIMA, A DIREITA DO CAMPO
+#define TRIGO_Y (FAZ_Y + 14)
+#define TRIGO_L 30                  // LARGURA DO TRIGO
+#define TRIGO_A 46                  // ALTURA DO TRIGO
+#define VACA_X1 130                 // AREA DA VACA NO MAPA (MESMA DA HITBOX)
+#define VACA_Y1 640
+#define VACA_X2 245
+#define VACA_Y2 705
+
 // CASA: TABELAS DE ERVILHAS E VAGENS
 #define TAB_CAB 32      // TAMANHO DO CABECALHO (LETRAS)
 #define TAB_CEL 100     // TAMANHO DE CADA CELULA
@@ -466,6 +477,25 @@ static void mover_personagem(
 }
 
 // ANIMACAO DOS PASSOS (USADA NAS DUAS FASES)
+// DESENHA UM TRIGO PEQUENO (EASTER EGG) COM O CANTO DE CIMA EM (x, y)
+static void desenhar_trigo(float x, float y) {
+
+    ALLEGRO_COLOR caule = al_map_rgb(150, 110, 40);
+    ALLEGRO_COLOR grao = al_map_rgb(200, 140, 20);
+
+    // CAULE (LINHA DE BAIXO PARA CIMA, NO MEIO)
+    al_draw_line(x + 15, y + TRIGO_A, x + 15, y + 8, caule, 2);
+
+    // GRAOS DOS DOIS LADOS DO CAULE
+    for (int k = 0; k < 4; k++) {
+        al_draw_filled_ellipse(x + 10, y + 12 + k * 7, 5, 3, grao);
+        al_draw_filled_ellipse(x + 20, y + 12 + k * 7, 5, 3, grao);
+    }
+
+    // GRAO DA PONTA
+    al_draw_filled_ellipse(x + 15, y + 6, 3, 5, grao);
+}
+
 static void animar(int andando, int* contador, int* passo) {
 
     if (andando) {
@@ -781,6 +811,11 @@ int main() {
         { 550, 540, -2.2f, 2, 0 }   // DOURADO aa
     };
     int peixe_selecionado = -1;     // ULTIMO PEIXE PESCADO (-1 = NENHUM)
+
+    // EASTER EGG: TRIGO E VACA
+    int trigo_coletado = 0;         // 1 = PEGOU O TRIGO NO CAMPO
+    int vaca_alimentada = 0;        // 1 = JA DEU O TRIGO PARA A VACA
+    int vaca_perto = 0;             // 1 = PERSONAGEM ESTA PERTO DA VACA
 
     // =====================================
     // CASA: JOGO DAS ERVILHAS E VAGENS
@@ -1139,6 +1174,13 @@ int main() {
                             lab_caso = -1;
                         }
                     }
+                    // EASTER EGG: DA O TRIGO PARA A VACA
+                    else if (vaca_perto && trigo_coletado && !vaca_alimentada) {
+
+                        popup_aberto = POPUP_VACA;
+                        vaca_alimentada = 1;
+                        trigo_coletado = 0;     // O TRIGO FOI COMIDO
+                    }
                 }
 
                 // FECHAR COM ESC
@@ -1199,6 +1241,16 @@ int main() {
                         ervilhas[i].coletada = 1;
                         ervilha_selecionada = i;
                     }
+                }
+
+                // EASTER EGG: CLIQUE NO TRIGO ESCONDIDO
+                if (!trigo_coletado && !vaca_alimentada &&
+                    event.mouse.x >= TRIGO_X &&
+                    event.mouse.x <= TRIGO_X + TRIGO_L &&
+                    event.mouse.y >= TRIGO_Y &&
+                    event.mouse.y <= TRIGO_Y + TRIGO_A) {
+
+                    trigo_coletado = 1;
                 }
             }
 
@@ -1343,6 +1395,13 @@ int main() {
                     }
                 }
 
+                // VERIFICA SE ESTA PERTO DA VACA
+                vaca_perto =
+                    x + largura > VACA_X1 - DISTANCIA_PERTO &&
+                    x < VACA_X2 + DISTANCIA_PERTO &&
+                    y + altura > VACA_Y1 - DISTANCIA_PERTO &&
+                    y < VACA_Y2 + DISTANCIA_PERTO;
+
                 // =====================================
                 // DESENHO DO MAPA
                 // =====================================
@@ -1408,6 +1467,28 @@ int main() {
                     );
                 }
 
+                // DICA DA VACA (SO APARECE SE O JOGADOR TIVER O TRIGO)
+                if (local_perto == -1 &&
+                    popup_aberto == -1 &&
+                    vaca_perto &&
+                    trigo_coletado &&
+                    !vaca_alimentada) {
+
+                    al_draw_filled_rectangle(
+                        262, 740, 762, 780,
+                        al_map_rgba(0, 0, 0, 180)
+                    );
+
+                    al_draw_text(
+                        font,
+                        al_map_rgb(255, 255, 255),
+                        LARGURA_TELA / 2,
+                        756,
+                        ALLEGRO_ALIGN_CENTRE,
+                        "Aperte E para dar o trigo a vaca"
+                    );
+                }
+
                 // =====================================
                 // POP-UP
                 // =====================================
@@ -1457,6 +1538,22 @@ int main() {
                                     0
                                 );
                             }
+                        }
+
+                        // EASTER EGG: TRIGO ESCONDIDO NO CANTO DO CAMPO
+                        if (!trigo_coletado && !vaca_alimentada) {
+                            desenhar_trigo(TRIGO_X, TRIGO_Y);
+                        }
+                        else if (trigo_coletado) {
+
+                            al_draw_text(
+                                font,
+                                al_map_rgb(255, 215, 80),
+                                LARGURA_TELA / 2,
+                                560,
+                                ALLEGRO_ALIGN_CENTRE,
+                                "Voce pegou um TRIGO! Quem sera que gosta de trigo?"
+                            );
                         }
 
                         // RESULTADO DA ERVILHA CLICADA
@@ -2051,6 +2148,56 @@ int main() {
                         al_draw_text(
                             font, branco,
                             LARGURA_TELA / 2, 690,
+                            ALLEGRO_ALIGN_CENTRE,
+                            "Aperte E ou ESC para fechar"
+                        );
+                    }
+
+                    // =================================
+                    // EASTER EGG - VACA COMENDO O TRIGO
+                    // =================================
+                    else if (popup_aberto == POPUP_VACA) {
+
+                        ALLEGRO_COLOR branco = al_map_rgb(255, 255, 255);
+
+                        // CAIXA DA MENSAGEM
+                        al_draw_filled_rectangle(
+                            162, 290, 862, 510,
+                            al_map_rgb(60, 120, 40)
+                        );
+
+                        al_draw_rectangle(
+                            162, 290, 862, 510,
+                            branco, 4
+                        );
+
+                        // TRIGO NO MEIO, EM CIMA DO TEXTO
+                        desenhar_trigo(LARGURA_TELA / 2 - TRIGO_L / 2, 305);
+
+                        al_draw_text(
+                            font, al_map_rgb(255, 215, 80),
+                            LARGURA_TELA / 2, 370,
+                            ALLEGRO_ALIGN_CENTRE,
+                            "MUUU! A vaca adorou o trigo!"
+                        );
+
+                        al_draw_text(
+                            font, branco,
+                            LARGURA_TELA / 2, 410,
+                            ALLEGRO_ALIGN_CENTRE,
+                            "Curiosidade: nas vacas holandesas, a pelagem PRETA e dominante"
+                        );
+
+                        al_draw_text(
+                            font, branco,
+                            LARGURA_TELA / 2, 430,
+                            ALLEGRO_ALIGN_CENTRE,
+                            "e a VERMELHA e recessiva - igualzinho as ervilhas do Mendel!"
+                        );
+
+                        al_draw_text(
+                            font, branco,
+                            LARGURA_TELA / 2, 480,
                             ALLEGRO_ALIGN_CENTRE,
                             "Aperte E ou ESC para fechar"
                         );
