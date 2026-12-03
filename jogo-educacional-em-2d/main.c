@@ -32,8 +32,19 @@
 #define FAZ_Y 140
 #define ERVILHA_TAM 100
 
-// DESAFIO DO LABORATORIO
-#define TEMPO_DESAFIO 45.0
+// CASA: TABELAS DE ERVILHAS E VAGENS
+#define TAB_CAB 32      // TAMANHO DO CABECALHO (LETRAS)
+#define TAB_CEL 100     // TAMANHO DE CADA CELULA
+#define TAB_Y 260       // TOPO DAS TABELAS
+#define TAB_X1 200      // TABELA DAS ERVILHAS
+#define TAB_X2 592      // TABELA DAS VAGENS
+
+// LABORATORIO: ESCOLHA DAS ERVILHAS
+#define LAB_TAM 60
+#define LAB_PASSO 70
+#define LAB_X 237
+#define LAB_Y 235
+
 // FASE 2
 #define NUM_CASAS 5
 #define SETA_FASE2_TAM 64
@@ -122,6 +133,114 @@ static int tecla_resposta(int tecla) {
     return 0;
 }
 
+// CONTA QUANTAS ERVILHAS JA FORAM COLETADAS
+static int contar_coletadas(Ervilha e[], int quantidade) {
+    int total = 0;
+    for (int i = 0; i < quantidade; i++) {
+        if (e[i].coletada) {
+            total++;
+        }
+    }
+    return total;
+}
+
+// COR DE CADA ESTADO DA CELULA: 0 = CINZA | 1 = AMARELO | 2 = VERDE
+static ALLEGRO_COLOR cor_estado(int estado) {
+    if (estado == 1) return al_map_rgb(245, 225, 60);
+    if (estado == 2) return al_map_rgb(110, 185, 70);
+    return al_map_rgb(160, 160, 160);
+}
+
+// COMPARA A TABELA DO JOGADOR COM A TABELA CORRETA
+static int tabela_certa(int celulas[4], int gabarito[4]) {
+    for (int i = 0; i < 4; i++) {
+        if (celulas[i] != gabarito[i]) {
+            return 0;
+        }
+    }
+    return 1;
+}
+
+// DESCOBRE EM QUAL CELULA DA TABELA O CLIQUE CAIU (-1 = NENHUMA)
+static int celula_clicada(float tx, float ty, float mx, float my) {
+    for (int k = 0; k < 4; k++) {
+        float x1 = tx + TAB_CAB + (k % 2) * TAB_CEL;
+        float y1 = ty + TAB_CAB + (k / 2) * TAB_CEL;
+
+        if (mx >= x1 && mx <= x1 + TAB_CEL &&
+            my >= y1 && my <= y1 + TAB_CEL) {
+            return k;
+        }
+    }
+    return -1;
+}
+
+// DESENHA UMA TABELA 2x2 (vagem = 0 DESENHA ERVILHAS, vagem = 1 DESENHA VAGENS)
+static void desenhar_tabela(ALLEGRO_FONT* font, float tx, float ty,
+    const char* titulo, const char* letra_dom, const char* letra_rec,
+    int vagem, int celulas[4], int certa,
+    ALLEGRO_BITMAP* img_vagem[3]) {
+
+    ALLEGRO_COLOR texto = al_map_rgb(35, 65, 43);
+    ALLEGRO_COLOR borda = al_map_rgb(60, 60, 60);
+    float largura_tab = TAB_CAB + 2 * TAB_CEL;
+
+    al_draw_text(font, texto, tx + largura_tab / 2, ty - 25,
+        ALLEGRO_ALIGN_CENTRE, titulo);
+
+    // LETRAS DAS COLUNAS E DAS LINHAS
+    for (int i = 0; i < 2; i++) {
+        const char* letra = (i == 0) ? letra_dom : letra_rec;
+
+        al_draw_text(font, texto,
+            tx + TAB_CAB + i * TAB_CEL + TAB_CEL / 2,
+            ty + 10, ALLEGRO_ALIGN_CENTRE, letra);
+
+        al_draw_text(font, texto,
+            tx + TAB_CAB / 2,
+            ty + TAB_CAB + i * TAB_CEL + TAB_CEL / 2 - 4,
+            ALLEGRO_ALIGN_CENTRE, letra);
+    }
+
+    // CELULAS
+    for (int k = 0; k < 4; k++) {
+        float x1 = tx + TAB_CAB + (k % 2) * TAB_CEL;
+        float y1 = ty + TAB_CAB + (k / 2) * TAB_CEL;
+        float cx = x1 + TAB_CEL / 2;
+        float cy = y1 + TAB_CEL / 2;
+
+        al_draw_filled_rectangle(x1, y1, x1 + TAB_CEL, y1 + TAB_CEL,
+            al_map_rgb(255, 255, 255));
+        al_draw_rectangle(x1, y1, x1 + TAB_CEL, y1 + TAB_CEL, borda, 2);
+
+        if (vagem) {
+            // IMAGEM DA VAGEM: [0] = CINZA | [1] = AMARELA | [2] = VERDE
+            ALLEGRO_BITMAP* img = img_vagem[celulas[k]];
+
+            al_draw_scaled_bitmap(
+                img,
+                0, 0,
+                al_get_bitmap_width(img),
+                al_get_bitmap_height(img),
+                x1 + 8, y1 + 8,
+                TAB_CEL - 16, TAB_CEL - 16,
+                0
+            );
+        }
+        else {
+            al_draw_filled_circle(cx, cy, 35, cor_estado(celulas[k]));
+            al_draw_circle(cx, cy, 35, borda, 2);
+        }
+    }
+
+    // PARABENS SIMPLES EMBAIXO DA TABELA
+    if (certa) {
+        al_draw_text(font, al_map_rgb(40, 120, 55),
+            tx + largura_tab / 2, ty + largura_tab + 15,
+            ALLEGRO_ALIGN_CENTRE, "Parabens!");
+    }
+}
+
 // MOVIMENTA O PERSONAGEM (USADO NAS DUAS FASES)
 static void mover_personagem(
     float* x,
@@ -140,7 +259,7 @@ static void mover_personagem(
 
     if (al_key_down(&teclado, ALLEGRO_KEY_W) ||
         al_key_down(&teclado, ALLEGRO_KEY_UP)) {
-        
+
         *direcao = COL_COSTAS;
 
         if (pode_mover(
@@ -155,7 +274,7 @@ static void mover_personagem(
 
     if (al_key_down(&teclado, ALLEGRO_KEY_S) ||
         al_key_down(&teclado, ALLEGRO_KEY_DOWN)) {
-        
+
         *direcao = COL_FRENTE;
 
         if (pode_mover(
@@ -170,9 +289,9 @@ static void mover_personagem(
 
     if (al_key_down(&teclado, ALLEGRO_KEY_A) ||
         al_key_down(&teclado, ALLEGRO_KEY_LEFT)) {
-        
+
         *direcao = COL_ESQUERDA;
-        
+
         if (pode_mover(
             *x - velocidade, *y,
             largura, altura,
@@ -185,9 +304,9 @@ static void mover_personagem(
 
     if (al_key_down(&teclado, ALLEGRO_KEY_D) ||
         al_key_down(&teclado, ALLEGRO_KEY_RIGHT)) {
-        
+
         *direcao = COL_DIREITA;
-        
+
         if (pode_mover(
             *x + velocidade, *y,
             largura, altura,
@@ -323,13 +442,7 @@ int main() {
         return 1;
     }
 
-    ALLEGRO_BITMAP* livro_mendel =
-        al_load_bitmap("livro_mendel.png");
-
-    if (!livro_mendel) {
-        printf("Erro: nao encontrei livro_mendel.png\n");
-        return 1;
-    }
+    // (livro_mendel.png NAO E MAIS USADO: PODE APAGAR O ARQUIVO)
 
     // ESTADO DO JOGO
     Estado estado = ESTADO_TELA_INICIAL;
@@ -354,9 +467,9 @@ int main() {
     // LOCAIS DO MAPA
     // 0 = LABORATORIO | 1 = FAZENDA | 2 = CASA
     Local locais[NUM_LOCAIS] = {
-        {242, 232, 505, 394, "Laboratorio", "Teste de Mendel"},
+        {242, 232, 505, 394, "Laboratorio", "Cruzamento de ervilhas"},
         {693, 265, 889, 361, "Fazenda", "Ervilhas"},
-        {607, 467, 845, 693, "Casa", "Livro de Mendel"}
+        {607, 467, 845, 693, "Casa", "Jogo das ervilhas"}
     };
 
     // HITBOX DA FASE 1
@@ -395,37 +508,22 @@ int main() {
     int local_perto = -1;
     int popup_aberto = -1;
 
-    // PAGINAS DO LIVRO DE MENDEL
-    int pagina_mendel = 0;
+    // =====================================
+    // CASA: JOGO DAS ERVILHAS E VAGENS
+    // =====================================
+    // CADA CELULA: 0 = CINZA | 1 = AMARELO | 2 = VERDE
+    // ORDEM DAS CELULAS: [0]=(linha 1, coluna 1) [1]=(linha 1, coluna 2)
+    //                    [2]=(linha 2, coluna 1) [3]=(linha 2, coluna 2)
+    int celulas_ervilha[4] = { 0, 0, 0, 0 };
+    int celulas_vagem[4] = { 0, 0, 0, 0 };
 
-    const char* textos_mendel[3] = {
+    // ERVILHA: AMARELA (E) DOMINANTE | VERDE (e) RECESSIVA
+    // EE = amarela | Ee = amarela | eE = amarela | ee = verde
+    int gabarito_ervilha[4] = { 1, 1, 1, 2 };
 
-        // PAGINA 1
-        "Mendel cruzou ervilhas de linhagens puras com "
-        "caracteristicas diferentes e observou como elas "
-        "eram transmitidas entre geracoes.\n\n"
-        "Suas descobertas foram:\n\n"
-        "- Dominante: aparece na primeira geracao e esconde a recessiva.\n\n"
-        "- Recessiva: fica escondida na primeira geracao, mas reaparece na segunda.\n\n"
-        "- Proporcao: aproximadamente 3 plantas dominantes para cada 1 recessiva (3:1).\n\n"
-        "- Independencia: uma caracteristica e herdada independentemente de outra.\n\n"
-        "Mendel demonstrou que as caracteristicas sao transmitidas entre geracoes seguindo padroes de hereditariedade.",
-
-        // PAGINA 2
-        "Um dos principais trabalhos realizados por Gregor Mendel baseava-se no cruzamento de "
-        "ervilhas a fim de compreender melhor os mecanismos de hereditariedade.\n\n"
-        "As ervilhas foram o objeto de estudo ideal, uma vez que essas plantas possuem tempo de "
-        "geracao curto, geram grande numero de descendentes por meio de cada cruzamento e "
-        "apresentam uma serie de caracteristicas que podem ser analisadas.",
-
-        // PAGINA 3
-        "Em um dos seus experimentos, Mendel cruzou plantas puras de sementes lisas com plantas "
-        "puras de sementes rugosas.\n\n"
-        "Ele esperava obter individuos que fossem uma mistura entre as caracteristicas lisas e rugosas.\n\n"
-        "Entretanto, observou apenas sementes lisas. Esses individuos foram chamados de hibridos, "
-        "por serem resultado do cruzamento de plantas com caracteristicas diferentes.\n\n"
-        "Mendel tambem realizou outros testes, como os famosos experimentos com ervilhas amarelas e verdes."
-    };
+    // VAGEM: VERDE (V) DOMINANTE | AMARELA (v) RECESSIVA
+    // VV = verde | Vv = verde | vV = verde | vv = amarela
+    int gabarito_vagem[4] = { 2, 2, 2, 1 };
 
     // ERVILHAS DA FAZENDA
     const char* arq_ervilha[NUM_ERVILHAS] = {
@@ -435,6 +533,7 @@ int main() {
         "ervilha_4.png", "ervilha_8.png"
     };
 
+    // 1 = DOMINANTE (VAGEM VERDE, VV) | 0 = RECESSIVA (VAGEM AMARELA, vv)
     int dom_ervilha[NUM_ERVILHAS] = {
         1, 0, 0, 1, 0, 1, 1, 0
     };
@@ -462,55 +561,64 @@ int main() {
 
     int ervilha_selecionada = -1;
 
-    // DESAFIO DO LABORATORIO
-    int pergunta_mendel = 0;
-    int desafio_iniciado = 0;
-    int desafio_concluido = 0;
+    // IMAGENS DAS VAGENS PARA A TABELA DA CASA
+    // [0] = CINZA | [1] = AMARELA (vv) | [2] = VERDE (VV)
+    ALLEGRO_BITMAP* img_vagem[3] = { NULL, NULL, NULL };
 
-    double inicio_desafio = 0;
-    int tempo_restante = 45;
-
-    char mensagem_desafio[160] = "";
-
-    const char* perguntas_mendel[3] = {
-
-        "No cruzamento Aa x Aa, qual a proporcao fenotipica esperada?",
-
-        "No cruzamento AA x aa, como serao os descendentes?",
-
-        "No cruzamento aa x aa, como serao os descendentes?"
-    };
-
-    const char* alternativas_mendel[3][4] = {
-
-        {
-            "1 - 1:1",
-            "2 - 3:1",
-            "3 - 1:3",
-            "4 - 100% recessivo"
-        },
-
-        {
-            "1 - 100% Aa",
-            "2 - 50% AA e 50% aa",
-            "3 - 100% AA",
-            "4 - 100% aa"
-        },
-
-        {
-            "1 - 100% dominantes",
-            "2 - 50% dominantes",
-            "3 - 100% recessivos",
-            "4 - 3:1"
+    for (int i = 0; i < NUM_ERVILHAS; i++) {
+        if (ervilhas[i].dominante && !img_vagem[2]) {
+            img_vagem[2] = ervilhas[i].imagem;
         }
-    };
+        if (!ervilhas[i].dominante && !img_vagem[1]) {
+            img_vagem[1] = ervilhas[i].imagem;
+        }
+    }
 
-    // RESPOSTAS CORRETAS
-    // PERGUNTA 1 = ALTERNATIVA 2
-    // PERGUNTA 2 = ALTERNATIVA 1
-    // PERGUNTA 3 = ALTERNATIVA 3
-    int respostas_corretas[3] = { 2, 1, 3 };
-    // FASE 2
+    // VERSAO CINZA: COPIA DA VAGEM AMARELA SEM COR (MANTEM A TRANSPARENCIA)
+    img_vagem[0] = al_clone_bitmap(img_vagem[1]);
+
+    if (!img_vagem[0]) {
+        printf("Erro ao criar a vagem cinza.\n");
+        return 1;
+    }
+
+    {
+        int larg = al_get_bitmap_width(img_vagem[0]);
+        int alt = al_get_bitmap_height(img_vagem[0]);
+
+        al_set_target_bitmap(img_vagem[0]);
+        al_lock_bitmap(img_vagem[0], ALLEGRO_PIXEL_FORMAT_ANY,
+            ALLEGRO_LOCK_READWRITE);
+
+        for (int py = 0; py < alt; py++) {
+            for (int px = 0; px < larg; px++) {
+                unsigned char r, g, b, a;
+                al_unmap_rgba(al_get_pixel(img_vagem[0], px, py),
+                    &r, &g, &b, &a);
+
+                unsigned char cinza = (r + g + b) / 3;
+
+                // ESCURECE UM POUCO PARA FICAR CLARAMENTE CINZA
+                cinza = (unsigned char)(cinza * 0.7f + 40);
+
+                al_put_pixel(px, py, al_map_rgba(cinza, cinza, cinza, a));
+            }
+        }
+
+        al_unlock_bitmap(img_vagem[0]);
+        al_set_target_backbuffer(display);
+    }
+
+    // =====================================
+    // LABORATORIO: CRUZAMENTO DE VAGENS (LINHAGENS PURAS)
+    // VERDE PURA = VV | AMARELA PURA = vv
+    // =====================================
+    int lab_sel[2] = { -1, -1 };
+    int lab_num = 0;
+    int lab_caso = -1;                  // 0 = VV x VV | 1 = VV x vv | 2 = vv x vv
+    int caso_visto[3] = { 0, 0, 0 };
+
+    // FASE 2 (LIBERADA QUANDO A JOGADORA DESCOBRE OS 3 CRUZAMENTOS)
     int fase2_liberada = 0;
 
     // CASAS DA FASE 2
@@ -756,148 +864,28 @@ int main() {
                 if (event.keyboard.keycode == ALLEGRO_KEY_E) {
 
                     if (popup_aberto != -1) {
-
                         popup_aberto = -1;
-                        desafio_iniciado = 0;
                     }
                     else if (local_perto != -1) {
 
                         popup_aberto = local_perto;
 
-                        // CASA
-                        if (popup_aberto == 2) {
-                            pagina_mendel = 0;
-                        }
-
-                        // LABORATORIO
+                        // LABORATORIO: COMECA SEM ERVILHAS ESCOLHIDAS
                         if (popup_aberto == 0) {
-
-                            int total_coletadas = 0;
-
-                            for (int i = 0; i < NUM_ERVILHAS; i++) {
-
-                                if (ervilhas[i].coletada) {
-                                    total_coletadas++;
-                                }
-                            }
-
-                            // LIBERA O TESTE SOMENTE COM TODAS AS ERVILHAS
-                            if (total_coletadas == NUM_ERVILHAS) {
-
-                                pergunta_mendel = 0;
-                                desafio_iniciado = 1;
-                                desafio_concluido = 0;
-
-                                inicio_desafio = al_get_time();
-                                tempo_restante = 45;
-
-                                definir_mensagem(
-                                    mensagem_desafio,
-                                    sizeof(mensagem_desafio),
-                                    "Responda as 3 perguntas antes que o tempo acabe!"
-                                );
-                            }
-                            else {
-
-                                desafio_iniciado = 0;
-                                desafio_concluido = 0;
-
-                                snprintf(
-                                    mensagem_desafio,
-                                    sizeof(mensagem_desafio),
-                                    "Voce precisa colher todas as ervilhas! (%d/%d)",
-                                    total_coletadas,
-                                    NUM_ERVILHAS
-                                );
-                            }
-                        }
-                    }
-                }
-
-                // PASSAR PAGINA DO LIVRO COM P
-                if (event.keyboard.keycode == ALLEGRO_KEY_P &&
-                    popup_aberto == 2) {
-
-                    pagina_mendel++;
-
-                    if (pagina_mendel >= 3) {
-                        pagina_mendel = 0;
-                    }
-                }
-
-                // RESPOSTAS DO TESTE: TECLAS 1, 2, 3 OU 4
-                if (popup_aberto == 0 &&
-                    desafio_iniciado &&
-                    !desafio_concluido) {
-
-                    int resposta = 0;
-
-                    if (event.keyboard.keycode == ALLEGRO_KEY_1 ||
-                        event.keyboard.keycode == ALLEGRO_KEY_PAD_1) {
-                        resposta = 1;
-                    }
-                    else if (event.keyboard.keycode == ALLEGRO_KEY_2 ||
-                        event.keyboard.keycode == ALLEGRO_KEY_PAD_2) {
-                        resposta = 2;
-                    }
-                    else if (event.keyboard.keycode == ALLEGRO_KEY_3 ||
-                        event.keyboard.keycode == ALLEGRO_KEY_PAD_3) {
-                        resposta = 3;
-                    }
-                    else if (event.keyboard.keycode == ALLEGRO_KEY_4 ||
-                        event.keyboard.keycode == ALLEGRO_KEY_PAD_4) {
-                        resposta = 4;
-                    }
-
-                    if (resposta != 0) {
-
-                        if (resposta ==
-                            respostas_corretas[pergunta_mendel]) {
-
-                            pergunta_mendel++;
-
-                            if (pergunta_mendel >= 3) {
-
-                                desafio_concluido = 1;
-                                fase2_liberada = 1;
-                                desafio_iniciado = 0;
-
-                                definir_mensagem(
-                                    mensagem_desafio,
-                                    sizeof(mensagem_desafio),
-                                    "Parabens! Voce concluiu o Teste de Mendel!"
-                                );
-                            }
-                            else {
-
-                                definir_mensagem(
-                                    mensagem_desafio,
-                                    sizeof(mensagem_desafio),
-                                    "Resposta correta! Proxima pergunta."
-                                );
-                            }
-                        }
-                        else {
-
-                            definir_mensagem(
-                                mensagem_desafio,
-                                sizeof(mensagem_desafio),
-                                "Resposta incorreta! Tente novamente."
-                            );
+                            lab_num = 0;
+                            lab_caso = -1;
                         }
                     }
                 }
 
                 // FECHAR COM ESC
                 if (event.keyboard.keycode == ALLEGRO_KEY_ESCAPE) {
-
                     popup_aberto = -1;
-                    desafio_iniciado = 0;
                 }
             }
 
             // =====================================
-            // CLIQUE NAS ERVILHAS
+            // CLIQUE NAS ERVILHAS DA FAZENDA
             // =====================================
             if (event.type == ALLEGRO_EVENT_MOUSE_BUTTON_DOWN &&
                 event.mouse.button == 1 &&
@@ -912,6 +900,86 @@ int main() {
 
                         ervilhas[i].coletada = 1;
                         ervilha_selecionada = i;
+                    }
+                }
+            }
+
+            // =====================================
+            // CLIQUE NAS CELULAS DA CASA
+            // 1 clique = amarelo | 2 cliques = verde | 3 = volta ao cinza
+            // =====================================
+            if (event.type == ALLEGRO_EVENT_MOUSE_BUTTON_DOWN &&
+                event.mouse.button == 1 &&
+                popup_aberto == 2) {
+
+                int k = celula_clicada(TAB_X1, TAB_Y,
+                    event.mouse.x, event.mouse.y);
+
+                if (k != -1) {
+                    celulas_ervilha[k] = (celulas_ervilha[k] + 1) % 3;
+                }
+
+                k = celula_clicada(TAB_X2, TAB_Y,
+                    event.mouse.x, event.mouse.y);
+
+                if (k != -1) {
+                    celulas_vagem[k] = (celulas_vagem[k] + 1) % 3;
+                }
+            }
+
+            // =====================================
+            // CLIQUE NAS ERVILHAS DO LABORATORIO
+            // =====================================
+            if (event.type == ALLEGRO_EVENT_MOUSE_BUTTON_DOWN &&
+                event.mouse.button == 1 &&
+                popup_aberto == 0 &&
+                contar_coletadas(ervilhas, NUM_ERVILHAS) == NUM_ERVILHAS) {
+
+                for (int i = 0; i < NUM_ERVILHAS; i++) {
+
+                    float px = LAB_X + i * LAB_PASSO;
+
+                    if (event.mouse.x >= px &&
+                        event.mouse.x <= px + LAB_TAM &&
+                        event.mouse.y >= LAB_Y &&
+                        event.mouse.y <= LAB_Y + LAB_TAM) {
+
+                        int ja_escolhida =
+                            (lab_num >= 1 && lab_sel[0] == i) ||
+                            (lab_num == 2 && lab_sel[1] == i);
+
+                        if (ja_escolhida) {
+                            // CLICAR DE NOVO LIMPA A ESCOLHA
+                            lab_num = 0;
+                            lab_caso = -1;
+                        }
+                        else {
+                            // COMECA UMA NOVA ESCOLHA SE JA TINHA 2
+                            if (lab_num == 2) {
+                                lab_num = 0;
+                                lab_caso = -1;
+                            }
+
+                            lab_sel[lab_num] = i;
+                            lab_num++;
+
+                            // DUAS ESCOLHIDAS: DESCOBRE O CRUZAMENTO
+                            if (lab_num == 2) {
+
+                                int dominantes =
+                                    ervilhas[lab_sel[0]].dominante +
+                                    ervilhas[lab_sel[1]].dominante;
+
+                                // 2 verdes (VV) = 0 | verde e amarela = 1 | 2 amarelas (vv) = 2
+                                lab_caso = 2 - dominantes;
+                                caso_visto[lab_caso] = 1;
+
+                                if (caso_visto[0] && caso_visto[1] &&
+                                    caso_visto[2]) {
+                                    fase2_liberada = 1;
+                                }
+                            }
+                        }
                     }
                 }
             }
@@ -953,7 +1021,7 @@ int main() {
                     x = 860;
                     y = 380;
                     direcao = COL_ESQUERDA;
-                    popup_casa = -1;            
+                    popup_casa = -1;
 
                     continue;
                 }
@@ -974,40 +1042,6 @@ int main() {
                         y < locais[i].y2 + DISTANCIA_PERTO) {
 
                         local_perto = i;
-                    }
-                }
-
-                // =====================================
-                // TEMPORIZADOR DO DESAFIO
-                // =====================================
-                if (popup_aberto == 0 &&
-                    desafio_iniciado &&
-                    !desafio_concluido) {
-
-                    double decorrido =
-                        al_get_time() - inicio_desafio;
-
-                    tempo_restante =
-                        TEMPO_DESAFIO - (int)decorrido;
-
-                    if (tempo_restante < 0) {
-                        tempo_restante = 0;
-                    }
-
-                    // TEMPO ESGOTADO: VOLTA PARA A PRIMEIRA PERGUNTA
-                    if (decorrido >= TEMPO_DESAFIO) {
-
-                        pergunta_mendel = 0;
-
-                        inicio_desafio = al_get_time();
-
-                        tempo_restante = 45;
-
-                        definir_mensagem(
-                            mensagem_desafio,
-                            sizeof(mensagem_desafio),
-                            "Tempo esgotado! O teste voltou ao inicio. Tente novamente!"
-                        );
                     }
                 }
 
@@ -1090,14 +1124,13 @@ int main() {
                             0
                         );
 
-                        int total_coletadas = 0;
+                        int total_coletadas =
+                            contar_coletadas(ervilhas, NUM_ERVILHAS);
 
                         // DESENHA AS ERVILHAS
                         for (int i = 0; i < NUM_ERVILHAS; i++) {
 
                             if (ervilhas[i].coletada) {
-
-                                total_coletadas++;
 
                                 al_draw_tinted_bitmap(
                                     ervilhas[i].imagem,
@@ -1184,37 +1217,82 @@ int main() {
                     }
 
                     // =================================
-                    // CASA - LIVRO DE MENDEL
+                    // CASA - JOGO DAS ERVILHAS E VAGENS
                     // =================================
                     else if (popup_aberto == 2) {
 
-                        al_draw_scaled_bitmap(
-                            livro_mendel,
-                            0, 0,
-                            al_get_bitmap_width(livro_mendel),
-                            al_get_bitmap_height(livro_mendel),
-                            0, 0,
-                            LARGURA_TELA,
-                            ALTURA_TELA,
-                            0
+                        ALLEGRO_COLOR texto = al_map_rgb(35, 65, 43);
+
+                        // PAINEL
+                        al_draw_filled_rounded_rectangle(
+                            112, 105, 912, 695,
+                            18, 18,
+                            al_map_rgb(230, 239, 226)
                         );
 
+                        al_draw_rounded_rectangle(
+                            112, 105, 912, 695,
+                            18, 18,
+                            al_map_rgb(53, 92, 62),
+                            5
+                        );
+
+                        al_draw_text(
+                            font, texto,
+                            LARGURA_TELA / 2, 125,
+                            ALLEGRO_ALIGN_CENTRE,
+                            "CASA - JOGO DAS ERVILHAS"
+                        );
+
+                        // INSTRUCOES E DICAS
                         al_draw_multiline_text(
-                            font,
-                            al_map_rgb(40, 40, 40),
-                            130,
-                            450,
-                            760,
-                            15,
-                            ALLEGRO_ALIGN_LEFT,
-                            textos_mendel[pagina_mendel]
+                            font, texto,
+                            LARGURA_TELA / 2, 150,
+                            740, 18,
+                            ALLEGRO_ALIGN_CENTRE,
+                            "Monte as duas tabelas do cruzamento de dois hibridos "
+                            "(Ee x Ee e Vv x Vv). Clique 1 vez para deixar a "
+                            "celula amarela e 2 vezes para deixar verde.\n"
+                            "ERVILHA: amarela (E) e dominante e verde (e) e recessiva.\n"
+                            "VAGEM: verde (V) e dominante e amarela (v) e recessiva."
+                        );
+
+                        // TABELAS
+                        int ok_ervilha = tabela_certa(celulas_ervilha,
+                            gabarito_ervilha);
+                        int ok_vagem = tabela_certa(celulas_vagem,
+                            gabarito_vagem);
+
+                        desenhar_tabela(font, TAB_X1, TAB_Y,
+                            "ERVILHAS (E / e)", "E", "e",
+                            0, celulas_ervilha, ok_ervilha, NULL);
+
+                        desenhar_tabela(font, TAB_X2, TAB_Y,
+                            "VAGENS (V / v)", "V", "v",
+                            1, celulas_vagem, ok_vagem, img_vagem);
+
+                        // LEMBRETE
+                        al_draw_text(
+                            font, texto,
+                            LARGURA_TELA / 2, 580,
+                            ALLEGRO_ALIGN_CENTRE,
+                            "LEMBRETE: nos dois casos, a proporcao fenotipica e 3:1."
+                        );
+
+                        al_draw_text(
+                            font, texto,
+                            LARGURA_TELA / 2, 660,
+                            ALLEGRO_ALIGN_CENTRE,
+                            "Aperte E ou ESC para fechar"
                         );
                     }
 
                     // =================================
-                    // LABORATORIO - TESTE DE MENDEL
+                    // LABORATORIO - CRUZAMENTO DE ERVILHAS
                     // =================================
                     else if (popup_aberto == 0) {
+
+                        ALLEGRO_COLOR texto = al_map_rgb(35, 65, 43);
 
                         // PAINEL PRINCIPAL
                         al_draw_filled_rounded_rectangle(
@@ -1231,32 +1309,21 @@ int main() {
                         );
 
                         al_draw_text(
-                            font,
-                            al_map_rgb(35, 65, 43),
-                            LARGURA_TELA / 2,
-                            130,
+                            font, texto,
+                            LARGURA_TELA / 2, 130,
                             ALLEGRO_ALIGN_CENTRE,
                             "LABORATORIO DE GENETICA"
                         );
 
                         al_draw_text(
-                            font,
-                            al_map_rgb(35, 65, 43),
-                            LARGURA_TELA / 2,
-                            155,
+                            font, texto,
+                            LARGURA_TELA / 2, 155,
                             ALLEGRO_ALIGN_CENTRE,
-                            "O TESTE DE MENDEL"
+                            "CRUZAMENTO DE VAGENS"
                         );
 
-                        // CONTAGEM DAS ERVILHAS
-                        int total_coletadas = 0;
-
-                        for (int i = 0; i < NUM_ERVILHAS; i++) {
-
-                            if (ervilhas[i].coletada) {
-                                total_coletadas++;
-                            }
-                        }
+                        int total_coletadas =
+                            contar_coletadas(ervilhas, NUM_ERVILHAS);
 
                         // BLOQUEIO DO LABORATORIO
                         if (total_coletadas < NUM_ERVILHAS) {
@@ -1271,19 +1338,15 @@ int main() {
                             );
 
                             al_draw_text(
-                                font,
-                                al_map_rgb(35, 65, 43),
-                                LARGURA_TELA / 2,
-                                330,
+                                font, texto,
+                                LARGURA_TELA / 2, 330,
                                 ALLEGRO_ALIGN_CENTRE,
                                 "Voce precisa colher as 8 ervilhas na Fazenda."
                             );
 
                             al_draw_textf(
-                                font,
-                                al_map_rgb(35, 65, 43),
-                                LARGURA_TELA / 2,
-                                365,
+                                font, texto,
+                                LARGURA_TELA / 2, 365,
                                 ALLEGRO_ALIGN_CENTRE,
                                 "Ervilhas coletadas: %d/%d",
                                 total_coletadas,
@@ -1291,160 +1354,236 @@ int main() {
                             );
 
                             al_draw_text(
-                                font,
-                                al_map_rgb(35, 65, 43),
-                                LARGURA_TELA / 2,
-                                430,
+                                font, texto,
+                                LARGURA_TELA / 2, 430,
                                 ALLEGRO_ALIGN_CENTRE,
-                                "Volte a Fazenda e colete todas para liberar o teste!"
+                                "Volte a Fazenda e colete todas para liberar o laboratorio!"
                             );
                         }
+                        else {
 
-                        // DESAFIO CONCLUIDO
-                        else if (desafio_concluido) {
-
-                            al_draw_text(
-                                font,
-                                al_map_rgb(40, 120, 55),
-                                LARGURA_TELA / 2,
-                                290,
-                                ALLEGRO_ALIGN_CENTRE,
-                                "PARABENS! VOCE CONSEGUIU!"
-                            );
-
-                            al_draw_text(
-                                font,
-                                al_map_rgb(35, 65, 43),
-                                LARGURA_TELA / 2,
-                                340,
-                                ALLEGRO_ALIGN_CENTRE,
-                                "Voce concluiu as 3 perguntas dentro do tempo."
-                            );
-
-                            al_draw_text(
-                                font,
-                                al_map_rgb(35, 65, 43),
-                                LARGURA_TELA / 2,
-                                375,
-                                ALLEGRO_ALIGN_CENTRE,
-                                "Voce passou de fase e dominou os conceitos de Mendel!"
-                            );
-                        }
-
-                        // DESAFIO EM ANDAMENTO
-                        else if (desafio_iniciado) {
-
-                            // TEMPORIZADOR
-                            al_draw_filled_rectangle(
-                                750, 185,
-                                865, 225,
-                                al_map_rgb(45, 75, 48)
-                            );
-
-                            al_draw_textf(
-                                font,
-                                al_map_rgb(255, 255, 255),
-                                807, 198,
-                                ALLEGRO_ALIGN_CENTRE,
-                                "TEMPO: %02d",
-                                tempo_restante
-                            );
-
-                            // PROGRESSO
-                            al_draw_textf(
-                                font,
-                                al_map_rgb(35, 65, 43),
-                                160, 195,
-                                ALLEGRO_ALIGN_LEFT,
-                                "PERGUNTA %d DE 3",
-                                pergunta_mendel + 1
-                            );
-
-                            // ENUNCIADO
                             al_draw_multiline_text(
-                                font,
-                                al_map_rgb(35, 65, 43),
-                                170, 270,
-                                680,
-                                25,
-                                ALLEGRO_ALIGN_LEFT,
-                                perguntas_mendel[pergunta_mendel]
+                                font, texto,
+                                LARGURA_TELA / 2, 185,
+                                740, 18,
+                                ALLEGRO_ALIGN_CENTRE,
+                                "Escolha duas vagens para cruzar.\n"
+                                "Linhagens puras: verde = VV (dominante) e "
+                                "amarela = vv (recessiva)."
                             );
 
-                            // ALTERNATIVAS
-                            for (int i = 0; i < 4; i++) {
+                            // ERVILHAS PARA ESCOLHER
+                            for (int i = 0; i < NUM_ERVILHAS; i++) {
 
-                                float y_alt = 370 + i * 48;
+                                float px = LAB_X + i * LAB_PASSO;
 
-                                al_draw_filled_rounded_rectangle(
-                                    190, y_alt,
-                                    834, y_alt + 36,
-                                    7, 7,
-                                    al_map_rgb(255, 255, 255)
-                                );
-
-                                al_draw_rounded_rectangle(
-                                    190, y_alt,
-                                    834, y_alt + 36,
-                                    7, 7,
-                                    al_map_rgb(130, 160, 125),
-                                    2
+                                al_draw_scaled_bitmap(
+                                    ervilhas[i].imagem,
+                                    0, 0,
+                                    al_get_bitmap_width(ervilhas[i].imagem),
+                                    al_get_bitmap_height(ervilhas[i].imagem),
+                                    px, LAB_Y,
+                                    LAB_TAM, LAB_TAM,
+                                    0
                                 );
 
                                 al_draw_text(
-                                    font,
-                                    al_map_rgb(35, 65, 43),
-                                    215,
-                                    y_alt + 11,
+                                    font, texto,
+                                    px + LAB_TAM / 2, LAB_Y + LAB_TAM + 8,
+                                    ALLEGRO_ALIGN_CENTRE,
+                                    ervilhas[i].dominante ? "VV" : "vv"
+                                );
+
+                                // BORDA NAS ERVILHAS ESCOLHIDAS
+                                int escolhida =
+                                    (lab_num >= 1 && lab_sel[0] == i) ||
+                                    (lab_num == 2 && lab_sel[1] == i);
+
+                                if (escolhida) {
+                                    al_draw_rectangle(
+                                        px - 3, LAB_Y - 3,
+                                        px + LAB_TAM + 3, LAB_Y + LAB_TAM + 3,
+                                        al_map_rgb(53, 92, 62), 4
+                                    );
+                                }
+                            }
+
+                            // RESULTADO DO CRUZAMENTO
+                            if (lab_num < 2) {
+
+                                al_draw_text(
+                                    font, texto,
+                                    LARGURA_TELA / 2, 380,
+                                    ALLEGRO_ALIGN_CENTRE,
+                                    "Escolha duas vagens para ver o resultado."
+                                );
+                            }
+                            else {
+
+                                const char* geno_pai1 =
+                                    ervilhas[lab_sel[0]].dominante ? "VV" : "vv";
+                                const char* geno_pai2 =
+                                    ervilhas[lab_sel[1]].dominante ? "VV" : "vv";
+
+                                // CASO 0: VV x VV | CASO 1: VV x vv | CASO 2: vv x vv
+                                int filho_verde = (lab_caso != 2);
+
+                                // IMAGEM DA VAGEM DOS FILHOS (VERDE OU AMARELA)
+                                int img = lab_sel[0];
+
+                                if (!ervilhas[img].dominante &&
+                                    ervilhas[lab_sel[1]].dominante) {
+                                    img = lab_sel[1];
+                                }
+
+                                float tx = 160;
+                                float ty = 340;
+
+                                // LETRAS DA TABELA (GAMETAS DOS PAIS)
+                                for (int j = 0; j < 2; j++) {
+
+                                    al_draw_textf(
+                                        font, texto,
+                                        tx + 40 + j * 80 + 40, ty + 10,
+                                        ALLEGRO_ALIGN_CENTRE,
+                                        "%c", geno_pai1[j]
+                                    );
+
+                                    al_draw_textf(
+                                        font, texto,
+                                        tx + 16, ty + 32 + j * 80 + 36,
+                                        ALLEGRO_ALIGN_CENTRE,
+                                        "%c", geno_pai2[j]
+                                    );
+                                }
+
+                                // 4 CELULAS COM A VAGEM E O GENOTIPO
+                                for (int k = 0; k < 4; k++) {
+
+                                    float x1 = tx + 40 + (k % 2) * 80;
+                                    float y1 = ty + 32 + (k / 2) * 80;
+
+                                    char a = geno_pai1[k % 2];
+                                    char b = geno_pai2[k / 2];
+                                    char g[3];
+
+                                    // ESCREVE O ALELO MAIUSCULO PRIMEIRO (Vv, NAO vV)
+                                    if (a == 'v' && b == 'V') {
+                                        g[0] = 'V';
+                                        g[1] = 'v';
+                                    }
+                                    else {
+                                        g[0] = a;
+                                        g[1] = b;
+                                    }
+                                    g[2] = '\0';
+
+                                    al_draw_filled_rectangle(
+                                        x1, y1, x1 + 80, y1 + 80,
+                                        al_map_rgb(255, 255, 255)
+                                    );
+
+                                    al_draw_rectangle(
+                                        x1, y1, x1 + 80, y1 + 80,
+                                        al_map_rgb(60, 60, 60), 2
+                                    );
+
+                                    al_draw_scaled_bitmap(
+                                        ervilhas[img].imagem,
+                                        0, 0,
+                                        al_get_bitmap_width(ervilhas[img].imagem),
+                                        al_get_bitmap_height(ervilhas[img].imagem),
+                                        x1 + 12, y1 + 4,
+                                        56, 56,
+                                        0
+                                    );
+
+                                    al_draw_text(
+                                        font, texto,
+                                        x1 + 40, y1 + 65,
+                                        ALLEGRO_ALIGN_CENTRE, g
+                                    );
+                                }
+
+                                // TEXTO DO RESULTADO
+                                al_draw_textf(
+                                    font, texto,
+                                    440, 350,
                                     ALLEGRO_ALIGN_LEFT,
-                                    alternativas_mendel[pergunta_mendel][i]
+                                    "Cruzamento: %s x %s",
+                                    geno_pai1, geno_pai2
+                                );
+
+                                if (lab_caso == 0) {
+                                    al_draw_text(font, texto, 440, 380,
+                                        ALLEGRO_ALIGN_LEFT,
+                                        "Genotipo: 100% VV (homozigotas dominantes)");
+                                }
+                                else if (lab_caso == 1) {
+                                    al_draw_text(font, texto, 440, 380,
+                                        ALLEGRO_ALIGN_LEFT,
+                                        "Genotipo: 100% Vv (heterozigotas)");
+                                }
+                                else {
+                                    al_draw_text(font, texto, 440, 380,
+                                        ALLEGRO_ALIGN_LEFT,
+                                        "Genotipo: 100% vv (homozigotas recessivas)");
+                                }
+
+                                al_draw_textf(
+                                    font, texto,
+                                    440, 410,
+                                    ALLEGRO_ALIGN_LEFT,
+                                    "Fenotipo: 100%% vagens %s",
+                                    filho_verde ? "verdes" : "amarelas"
+                                );
+
+                                // EXPLICACAO
+                                al_draw_multiline_text(
+                                    font, texto,
+                                    440, 450, 460, 18,
+                                    ALLEGRO_ALIGN_LEFT,
+                                    (lab_caso == 0) ?
+                                    "Verde pura x verde pura: so existe o alelo V, "
+                                    "entao todos os filhos sao VV e verdes." :
+                                    (lab_caso == 1) ?
+                                    "Ao cruzar linhagens puras diferentes (VV x vv), "
+                                    "todos os filhos da F1 mostram a caracteristica "
+                                    "dominante (verde), mas sao heterozigotos (Vv)." :
+                                    "Amarela pura x amarela pura: so existe o alelo v, "
+                                    "entao todos os filhos sao vv e amarelos."
                                 );
                             }
 
-                            al_draw_text(
-                                font,
-                                al_map_rgb(35, 65, 43),
-                                LARGURA_TELA / 2,
-                                590,
+                            // PROGRESSO
+                            int vistos = caso_visto[0] + caso_visto[1] +
+                                caso_visto[2];
+
+                            al_draw_textf(
+                                font, texto,
+                                LARGURA_TELA / 2, 575,
                                 ALLEGRO_ALIGN_CENTRE,
-                                "Digite 1, 2, 3 ou 4 para responder."
+                                "Cruzamentos descobertos: %d/3",
+                                vistos
                             );
 
-                            al_draw_text(
-                                font,
-                                al_map_rgb(35, 65, 43),
-                                LARGURA_TELA / 2,
-                                620,
-                                ALLEGRO_ALIGN_CENTRE,
-                                mensagem_desafio
-                            );
+                            if (fase2_liberada) {
+                                al_draw_text(
+                                    font,
+                                    al_map_rgb(40, 120, 55),
+                                    LARGURA_TELA / 2, 610,
+                                    ALLEGRO_ALIGN_CENTRE,
+                                    "PARABENS! Fase 2 liberada: siga a seta no lado direito do mapa."
+                                );
+                            }
                         }
 
                         // INSTRUCAO PARA FECHAR
                         al_draw_text(
-                            font,
-                            al_map_rgb(35, 65, 43),
-                            LARGURA_TELA / 2,
-                            660,
+                            font, texto,
+                            LARGURA_TELA / 2, 660,
                             ALLEGRO_ALIGN_CENTRE,
                             "Aperte E ou ESC para fechar"
-                        );
-                    }
-
-                    // OUTROS LOCAIS
-                    else {
-
-                        al_draw_filled_rectangle(
-                            212, 250,
-                            812, 550,
-                            al_map_rgb(255, 255, 255)
-                        );
-
-                        al_draw_rectangle(
-                            212, 250,
-                            812, 550,
-                            al_map_rgb(3, 169, 244),
-                            4
                         );
                     }
                 }
@@ -1478,14 +1617,14 @@ int main() {
 
                 }
                 // SE O POP-UP ESTIVER ABERTO
-                else{
+                else {
                     if (tecla == ALLEGRO_KEY_E ||
                         tecla == ALLEGRO_KEY_ESCAPE) {
                         popup_casa = -1;
                     }
 
                     //RESPONDER COM 1, 2, 3 ou 4
-                    else if(!casa_ok[popup_casa]){
+                    else if (!casa_ok[popup_casa]) {
                         int resposta = tecla_resposta(tecla);
 
                         if (resposta != 0) {
@@ -1507,9 +1646,9 @@ int main() {
 
                             }
                         }
+                    }
                 }
             }
-        }
 
             // ATUALIZACAO E DESENHO
             if (event.type == ALLEGRO_EVENT_TIMER) {
@@ -1525,7 +1664,7 @@ int main() {
                         largura,
                         altura,
                         obstaculos_fase2,
-                        NUM_CASAS                    
+                        NUM_CASAS
                     );
                 }
 
@@ -1544,7 +1683,7 @@ int main() {
                         break;
                     }
 
-                }               
+                }
 
                 int total_casas = 0;
 
@@ -1734,8 +1873,8 @@ int main() {
     al_destroy_bitmap(sheet_amanda);
     al_destroy_bitmap(fundo);
     al_destroy_bitmap(fundo_fazenda);
-    al_destroy_bitmap(livro_mendel);
     al_destroy_bitmap(fundo_fase2);
+    al_destroy_bitmap(img_vagem[0]);
 
     for (int i = 0; i < NUM_ERVILHAS; i++) {
         al_destroy_bitmap(ervilhas[i].imagem);
