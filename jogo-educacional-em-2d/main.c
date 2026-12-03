@@ -1,4 +1,6 @@
 #include <stdio.h>
+#include <stdlib.h>     // rand() E srand(): NUMEROS SORTEADOS
+#include <time.h>       // time(): SEMENTE DO SORTEIO
 #include <allegro5/allegro.h>
 #include <allegro5/allegro_font.h>
 #include <allegro5/allegro_image.h>
@@ -47,7 +49,22 @@
 #define AGUA_X1 212     // RETANGULO DA AGUA DENTRO DO POP-UP
 #define AGUA_Y1 180
 #define AGUA_X2 812
-#define AGUA_Y2 580
+#define AGUA_Y2 560
+#define BOIA_X 512      // POSICAO DA BOIA (MEIO DA AGUA)
+#define BOIA_Y 330
+#define NUM_BOLHAS 12   // BOLHINHAS DE ENFEITE SUBINDO NA AGUA
+
+// ESTADOS DA PESCARIA
+#define LAGO_ESPERA 0   // AGUA CALMA, ESPERANDO O PEIXE
+#define LAGO_GLUP 1     // GLUP GLUP! HORA DE APERTAR ESPACO
+#define LAGO_PESCOU 2   // MOSTRANDO O PEIXE PESCADO
+#define LAGO_FALHOU 3   // O PEIXE ESCAPOU (OU APERTOU CEDO DEMAIS)
+
+// TEMPOS (EM QUADROS: 60 QUADROS = 1 SEGUNDO)
+#define ESPERA_MIN 120  // ESPERA MINIMA ATE O GLUP (2 SEGUNDOS)
+#define ESPERA_SORTE 180 // + ATE 3 SEGUNDOS SORTEADOS
+#define TEMPO_GLUP 50   // TEMPO PARA APERTAR ESPACO (UM POUCO MENOS DE 1 SEGUNDO)
+#define TEMPO_MENSAGEM 120 // TEMPO QUE A MENSAGEM FICA NA TELA (2 SEGUNDOS)
 
 // EASTER EGG: TRIGO ESCONDIDO NO CAMPO DE ERVILHAS + VACA
 #define POPUP_VACA 4                // NUMERO DO POP-UP DA VACA
@@ -120,11 +137,15 @@ typedef struct {
 // PEIXES DO LAGO
 // GENOTIPO: 0 = AA (ESCURO) | 1 = Aa (ESCURO) | 2 = aa (DOURADO)
 typedef struct {
-    float x, y;     // POSICAO DO PEIXE (CENTRO DO CORPO)
-    float vel;      // VELOCIDADE (POSITIVA = DIREITA, NEGATIVA = ESQUERDA)
     int genotipo;
     int pescado;    // 1 = JA FOI PESCADO
 } Peixe;
+
+// BOLHINHAS DE ENFEITE NA AGUA
+typedef struct {
+    float x, y;     // POSICAO
+    float vel;      // VELOCIDADE PARA CIMA
+} Bolha;
 
 // =====================================
 // CARREGAMENTO ECONOMICO DE IMAGENS
@@ -496,6 +517,39 @@ static void desenhar_trigo(float x, float y) {
     al_draw_filled_ellipse(x + 15, y + 6, 3, 5, grao);
 }
 
+// DESENHA UM PEIXE COM O CENTRO DO CORPO EM (px, py)
+// lado: 1 = OLHANDO PARA A DIREITA | -1 = PARA A ESQUERDA
+// esc: TAMANHO (1 = NORMAL, 2 = DOBRO)
+static void desenhar_peixe(float px, float py, float lado, int genotipo, float esc) {
+
+    ALLEGRO_COLOR cor;
+
+    // COR: aa = DOURADO | AA OU Aa = ESCURO
+    if (genotipo == 2) {
+        cor = al_map_rgb(255, 190, 40);
+    }
+    else {
+        cor = al_map_rgb(50, 60, 80);
+    }
+
+    // RABO (TRIANGULO ATRAS DO CORPO)
+    al_draw_filled_triangle(
+        px - lado * 20 * esc, py,
+        px - lado * 42 * esc, py - 14 * esc,
+        px - lado * 42 * esc, py + 14 * esc,
+        cor
+    );
+
+    // CORPO
+    al_draw_filled_ellipse(px, py, 28 * esc, 14 * esc, cor);
+
+    // OLHO
+    al_draw_filled_circle(px + lado * 15 * esc, py - 4 * esc, 4 * esc,
+        al_map_rgb(255, 255, 255));
+    al_draw_filled_circle(px + lado * 16 * esc, py - 4 * esc, 2 * esc,
+        al_map_rgb(0, 0, 0));
+}
+
 static void animar(int andando, int* contador, int* passo) {
 
     if (andando) {
@@ -612,6 +666,9 @@ int main() {
         printf("Erro ao inicializar Allegro.\n");
         return 1;
     }
+
+    // SEMENTE DO SORTEIO: CADA PARTIDA TEM SORTEIOS DIFERENTES
+    srand((unsigned int)time(NULL));
 
     al_init_font_addon();
     al_init_image_addon();
@@ -801,15 +858,28 @@ int main() {
     int local_perto = -1;
     int popup_aberto = -1;
 
-    // PEIXES DO LAGO: { x, y, velocidade, genotipo, pescado }
+    // PEIXES DO LAGO: { genotipo, pescado }
+    // 2 ESCUROS AA, 2 ESCUROS Aa E 2 DOURADOS aa (A ORDEM DE PESCA E SORTEADA)
     Peixe peixes[NUM_PEIXES] = {
-        { 300, 240,  1.5f, 0, 0 },  // ESCURO AA
-        { 600, 300, -1.0f, 1, 0 },  // ESCURO Aa
-        { 420, 370,  2.0f, 2, 0 },  // DOURADO aa
-        { 700, 430, -1.8f, 1, 0 },  // ESCURO Aa
-        { 350, 490,  1.2f, 0, 0 },  // ESCURO AA
-        { 550, 540, -2.2f, 2, 0 }   // DOURADO aa
+        { 0, 0 }, { 0, 0 },     // ESCURO AA
+        { 1, 0 }, { 1, 0 },     // ESCURO Aa
+        { 2, 0 }, { 2, 0 }      // DOURADO aa
     };
+
+    // ESTADO DA PESCARIA
+    int lago_estado = LAGO_ESPERA;
+    int lago_contador = ESPERA_MIN;     // QUADROS QUE FALTAM NO ESTADO ATUAL
+    const char* lago_mensagem = "";     // MENSAGEM QUANDO O PEIXE ESCAPA
+
+    // BOLHINHAS: COMECAM EM LUGARES SORTEADOS DENTRO DA AGUA
+    Bolha bolhas[NUM_BOLHAS];
+
+    for (int i = 0; i < NUM_BOLHAS; i++) {
+        bolhas[i].x = AGUA_X1 + 20 + rand() % (AGUA_X2 - AGUA_X1 - 40);
+        bolhas[i].y = AGUA_Y1 + 20 + rand() % (AGUA_Y2 - AGUA_Y1 - 40);
+        bolhas[i].vel = 0.5f + (rand() % 10) / 10.0f;
+    }
+
     int peixe_selecionado = -1;     // ULTIMO PEIXE PESCADO (-1 = NENHUM)
 
     // EASTER EGG: TRIGO E VACA
@@ -1201,26 +1271,51 @@ int main() {
                 event.mouse.y <= LAGO_Y2) {
 
                 popup_aberto = POPUP_LAGO;
+
+                // COMECA COM A AGUA CALMA E UMA ESPERA SORTEADA
+                lago_estado = LAGO_ESPERA;
+                lago_contador = ESPERA_MIN + rand() % ESPERA_SORTE;
             }
 
             // =====================================
-            // CLIQUE NOS PEIXES: PESCA O PEIXE
+            // ESPACO NA PESCARIA: TENTA FISGAR O PEIXE
             // =====================================
-            else if (event.type == ALLEGRO_EVENT_MOUSE_BUTTON_DOWN &&
-                event.mouse.button == 1 &&
+            if (event.type == ALLEGRO_EVENT_KEY_DOWN &&
+                event.keyboard.keycode == ALLEGRO_KEY_SPACE &&
                 popup_aberto == POPUP_LAGO) {
 
+                // QUANTOS PEIXES AINDA FALTAM PESCAR
+                int faltam = 0;
                 for (int i = 0; i < NUM_PEIXES; i++) {
+                    if (!peixes[i].pescado) faltam++;
+                }
 
-                    // AREA DO PEIXE: CORPO + RABO
-                    if (event.mouse.x >= peixes[i].x - 45 &&
-                        event.mouse.x <= peixes[i].x + 45 &&
-                        event.mouse.y >= peixes[i].y - 20 &&
-                        event.mouse.y <= peixes[i].y + 20) {
+                // GLUP GLUP: PESCOU! SORTEIA UM PEIXE QUE AINDA NAO FOI PESCADO
+                if (lago_estado == LAGO_GLUP && faltam > 0) {
 
-                        peixes[i].pescado = 1;
-                        peixe_selecionado = i;
+                    int sorteado = rand() % faltam;
+
+                    for (int i = 0; i < NUM_PEIXES; i++) {
+                        if (!peixes[i].pescado) {
+                            if (sorteado == 0) {
+                                peixes[i].pescado = 1;
+                                peixe_selecionado = i;
+                                break;
+                            }
+                            sorteado--;
+                        }
                     }
+
+                    lago_estado = LAGO_PESCOU;
+                    lago_contador = TEMPO_MENSAGEM;
+                }
+
+                // APERTOU ANTES DO GLUP: O PEIXE SE ASSUSTA
+                else if (lago_estado == LAGO_ESPERA && faltam > 0) {
+
+                    lago_estado = LAGO_FALHOU;
+                    lago_contador = TEMPO_MENSAGEM;
+                    lago_mensagem = "Cedo demais! O peixe se assustou...";
                 }
             }
 
@@ -1998,10 +2093,43 @@ int main() {
                     else if (popup_aberto == POPUP_LAGO) {
 
                         ALLEGRO_COLOR branco = al_map_rgb(255, 255, 255);
-                        ALLEGRO_COLOR preto = al_map_rgb(0, 0, 0);
                         const char* nomes_genotipo[3] = { "AA", "Aa", "aa" };
 
-                        // AGUA DO LAGO
+                        // QUANTOS PEIXES JA FORAM PESCADOS
+                        int total_pescados = 0;
+                        for (int i = 0; i < NUM_PEIXES; i++) {
+                            if (peixes[i].pescado) total_pescados++;
+                        }
+
+                        // ---------- ATUALIZA O ESTADO DA PESCARIA ----------
+                        lago_contador--;
+
+                        if (lago_contador <= 0) {
+
+                            // AGUA CALMA ACABOU: GLUP GLUP! (SO SE AINDA TEM PEIXE)
+                            if (lago_estado == LAGO_ESPERA &&
+                                total_pescados < NUM_PEIXES) {
+
+                                lago_estado = LAGO_GLUP;
+                                lago_contador = TEMPO_GLUP;
+                            }
+                            // NAO APERTOU A TEMPO: O PEIXE ESCAPA
+                            else if (lago_estado == LAGO_GLUP) {
+
+                                lago_estado = LAGO_FALHOU;
+                                lago_contador = TEMPO_MENSAGEM;
+                                lago_mensagem = "O peixe escapou! Seja mais rapido.";
+                            }
+                            // MENSAGEM ACABOU: VOLTA A ESPERAR OUTRO PEIXE
+                            else if (lago_estado == LAGO_PESCOU ||
+                                lago_estado == LAGO_FALHOU) {
+
+                                lago_estado = LAGO_ESPERA;
+                                lago_contador = ESPERA_MIN + rand() % ESPERA_SORTE;
+                            }
+                        }
+
+                        // ---------- AGUA ----------
                         al_draw_filled_rectangle(
                             AGUA_X1, AGUA_Y1, AGUA_X2, AGUA_Y2,
                             al_map_rgb(40, 110, 190)
@@ -2019,80 +2147,126 @@ int main() {
                             "LAGO - PESCARIA GENETICA"
                         );
 
-                        int total_pescados = 0;
+                        // ---------- BOLHINHAS SUBINDO ----------
+                        for (int i = 0; i < NUM_BOLHAS; i++) {
+
+                            bolhas[i].y -= bolhas[i].vel;
+
+                            // CHEGOU NA SUPERFICIE: VOLTA PARA O FUNDO EM OUTRO LUGAR
+                            if (bolhas[i].y < AGUA_Y1 + 10) {
+                                bolhas[i].y = AGUA_Y2 - 10;
+                                bolhas[i].x = AGUA_X1 + 20 +
+                                    rand() % (AGUA_X2 - AGUA_X1 - 40);
+                            }
+
+                            al_draw_circle(
+                                bolhas[i].x, bolhas[i].y, 4,
+                                al_map_rgba(200, 230, 255, 160), 1.5f
+                            );
+                        }
+
+                        // ---------- BOIA E LINHA DE PESCA ----------
+                        float boia_y = BOIA_Y;
+
+                        // NO GLUP A BOIA AFUNDA E SOBE RAPIDINHO
+                        if (lago_estado == LAGO_GLUP) {
+                            boia_y += ((lago_contador / 4) % 2) * 8;
+                        }
+
+                        // LINHA (DO TOPO DA AGUA ATE A BOIA)
+                        al_draw_line(
+                            BOIA_X, AGUA_Y1, BOIA_X, boia_y - 10,
+                            al_map_rgb(230, 230, 230), 1
+                        );
+
+                        // BOIA: BRANCA EMBAIXO E VERMELHA EM CIMA
+                        al_draw_filled_circle(BOIA_X, boia_y, 10, branco);
+                        al_draw_filled_pieslice(
+                            BOIA_X, boia_y, 10,
+                            ALLEGRO_PI, ALLEGRO_PI,
+                            al_map_rgb(220, 40, 40)
+                        );
+
+                        // ---------- O QUE APARECE EM CADA ESTADO ----------
+                        if (lago_estado == LAGO_GLUP) {
+
+                            // BOLHAS GRANDES PULSANDO EM VOLTA DA BOIA
+                            float r = 14 + (TEMPO_GLUP - lago_contador) % 12;
+
+                            al_draw_circle(BOIA_X - 30, boia_y + 6, r / 2, branco, 2);
+                            al_draw_circle(BOIA_X + 28, boia_y + 2, r / 2, branco, 2);
+                            al_draw_circle(BOIA_X, boia_y + 4, r + 10, branco, 2);
+
+                            texto_grande(font, al_map_rgb(255, 230, 80),
+                                BOIA_X, boia_y - 70, 3, "GLUP GLUP!");
+                        }
+                        else if (lago_estado == LAGO_PESCOU) {
+
+                            // PEIXE PESCADO EM CIMA DA BOIA, NO DOBRO DO TAMANHO
+                            desenhar_peixe(BOIA_X, BOIA_Y - 70, 1.0f,
+                                peixes[peixe_selecionado].genotipo, 2.0f);
+
+                            texto_grande(font, branco,
+                                BOIA_X, BOIA_Y - 130, 2,
+                                nomes_genotipo[peixes[peixe_selecionado].genotipo]);
+
+                            al_draw_text(
+                                font, al_map_rgb(168, 230, 29),
+                                LARGURA_TELA / 2, BOIA_Y + 60,
+                                ALLEGRO_ALIGN_CENTRE,
+                                "VOCE PESCOU UM PEIXE!"
+                            );
+                        }
+                        else if (lago_estado == LAGO_FALHOU) {
+
+                            al_draw_text(
+                                font, al_map_rgb(255, 120, 120),
+                                LARGURA_TELA / 2, BOIA_Y + 60,
+                                ALLEGRO_ALIGN_CENTRE,
+                                lago_mensagem
+                            );
+                        }
+
+                        // ---------- PEIXES JA PESCADOS (FILEIRA NO FUNDO DA AGUA) ----------
+                        int coluna = 0;
 
                         for (int i = 0; i < NUM_PEIXES; i++) {
 
-                            // MOVE O PEIXE
-                            peixes[i].x += peixes[i].vel;
-
-                            // CHEGOU NA BORDA DA AGUA: VIRA PARA O OUTRO LADO
-                            if (peixes[i].x < AGUA_X1 + 50 && peixes[i].vel < 0) {
-                                peixes[i].vel = -peixes[i].vel;
-                            }
-                            if (peixes[i].x > AGUA_X2 - 50 && peixes[i].vel > 0) {
-                                peixes[i].vel = -peixes[i].vel;
-                            }
-
-                            // LADO PARA ONDE O PEIXE OLHA (1 = DIREITA, -1 = ESQUERDA)
-                            float lado = (peixes[i].vel > 0) ? 1.0f : -1.0f;
-
-                            // COR: aa = DOURADO | AA OU Aa = ESCURO
-                            ALLEGRO_COLOR cor;
-                            if (peixes[i].genotipo == 2) {
-                                cor = al_map_rgb(255, 190, 40);
-                            }
-                            else {
-                                cor = al_map_rgb(50, 60, 80);
-                            }
-
-                            float px = peixes[i].x;
-                            float py = peixes[i].y;
-
-                            // RABO (TRIANGULO ATRAS DO CORPO)
-                            al_draw_filled_triangle(
-                                px - lado * 20, py,
-                                px - lado * 42, py - 14,
-                                px - lado * 42, py + 14,
-                                cor
-                            );
-
-                            // CORPO
-                            al_draw_filled_ellipse(px, py, 28, 14, cor);
-
-                            // OLHO
-                            al_draw_filled_circle(px + lado * 15, py - 4, 4, branco);
-                            al_draw_filled_circle(px + lado * 16, py - 4, 2, preto);
-
-                            // PEIXE JA PESCADO: MOSTRA O GENOTIPO EM CIMA DELE
                             if (peixes[i].pescado) {
 
-                                total_pescados++;
+                                float fx = AGUA_X1 + 80 + coluna * 90;
+
+                                desenhar_peixe(fx, AGUA_Y2 - 40, 1.0f,
+                                    peixes[i].genotipo, 1.0f);
 
                                 al_draw_text(
                                     font, branco,
-                                    px, py - 32,
+                                    fx - 5, AGUA_Y2 - 72,
                                     ALLEGRO_ALIGN_CENTRE,
                                     nomes_genotipo[peixes[i].genotipo]
                                 );
+
+                                coluna++;
                             }
                         }
+
+                        // ---------- TEXTOS EMBAIXO DA AGUA ----------
 
                         // RESULTADO DO ULTIMO PEIXE PESCADO
                         if (peixe_selecionado == -1) {
 
                             al_draw_text(
                                 font, branco,
-                                LARGURA_TELA / 2, 600,
+                                LARGURA_TELA / 2, 580,
                                 ALLEGRO_ALIGN_CENTRE,
-                                "Clique em um peixe para pescar!"
+                                "Espere o GLUP GLUP e aperte ESPACO para pescar!"
                             );
                         }
                         else if (peixes[peixe_selecionado].genotipo == 0) {
 
                             al_draw_text(
                                 font, al_map_rgb(168, 230, 29),
-                                LARGURA_TELA / 2, 600,
+                                LARGURA_TELA / 2, 580,
                                 ALLEGRO_ALIGN_CENTRE,
                                 "ESCURO - AA: dois genes dominantes (A)"
                             );
@@ -2101,7 +2275,7 @@ int main() {
 
                             al_draw_text(
                                 font, al_map_rgb(168, 230, 29),
-                                LARGURA_TELA / 2, 600,
+                                LARGURA_TELA / 2, 580,
                                 ALLEGRO_ALIGN_CENTRE,
                                 "ESCURO - Aa: o A (dominante) esconde o a"
                             );
@@ -2110,7 +2284,7 @@ int main() {
 
                             al_draw_text(
                                 font, al_map_rgb(255, 194, 14),
-                                LARGURA_TELA / 2, 600,
+                                LARGURA_TELA / 2, 580,
                                 ALLEGRO_ALIGN_CENTRE,
                                 "DOURADO - aa: recessivo, so aparece com dois a"
                             );
@@ -2129,7 +2303,7 @@ int main() {
 
                         al_draw_text(
                             font, branco,
-                            LARGURA_TELA / 2, 630,
+                            LARGURA_TELA / 2, 605,
                             ALLEGRO_ALIGN_CENTRE,
                             contagem_peixes
                         );
@@ -2139,7 +2313,7 @@ int main() {
 
                             al_draw_text(
                                 font, al_map_rgb(120, 200, 255),
-                                LARGURA_TELA / 2, 660,
+                                LARGURA_TELA / 2, 630,
                                 ALLEGRO_ALIGN_CENTRE,
                                 "Repare: peixes escuros iguais podem ser AA ou Aa!"
                             );
@@ -2147,7 +2321,7 @@ int main() {
 
                         al_draw_text(
                             font, branco,
-                            LARGURA_TELA / 2, 690,
+                            LARGURA_TELA / 2, 660,
                             ALLEGRO_ALIGN_CENTRE,
                             "Aperte E ou ESC para fechar"
                         );
