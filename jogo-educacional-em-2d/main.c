@@ -874,6 +874,7 @@ int main() {
     int lago_estado = LAGO_ESPERA;
     int lago_contador = ESPERA_MIN;     // QUADROS QUE FALTAM NO ESTADO ATUAL
     const char* lago_mensagem = "";     // MENSAGEM QUANDO O PEIXE ESCAPA
+    int peixe_explicado = -1;           // PEIXE COM A EXPLICACAO ABERTA (-1 = NENHUM)
 
     // BOLHINHAS: COMECAM EM LUGARES SORTEADOS DENTRO DA AGUA
     Bolha bolhas[NUM_BOLHAS];
@@ -1253,6 +1254,7 @@ int main() {
                     else if (lago_perto) {
 
                         popup_aberto = POPUP_LAGO;
+                        peixe_explicado = -1;
                         lago_estado = LAGO_ESPERA;
                         lago_contador = ESPERA_MIN + rand() % ESPERA_SORTE;
                     }
@@ -1268,6 +1270,40 @@ int main() {
                 // FECHAR COM ESC
                 if (event.keyboard.keycode == ALLEGRO_KEY_ESCAPE) {
                     popup_aberto = -1;
+                }
+            }
+
+            // =====================================
+            // CLIQUE NOS PEIXES PESCADOS: ABRE A EXPLICACAO DO GENE
+            // (SO DEPOIS DE PESCAR TODOS - AI O PEIXE i FICA NA COLUNA i)
+            // =====================================
+            if (event.type == ALLEGRO_EVENT_MOUSE_BUTTON_DOWN &&
+                event.mouse.button == 1 &&
+                popup_aberto == POPUP_LAGO) {
+
+                int pescados = 0;
+                for (int i = 0; i < NUM_PEIXES; i++) {
+                    if (peixes[i].pescado) pescados++;
+                }
+
+                if (pescados == NUM_PEIXES) {
+
+                    // CLIQUE FORA DOS PEIXES FECHA A EXPLICACAO
+                    peixe_explicado = -1;
+
+                    for (int i = 0; i < NUM_PEIXES; i++) {
+
+                        float fx = AGUA_X1 + 80 + i * 90;
+
+                        // AREA DO PEIXE: RABO + CORPO + GENOTIPO EM CIMA
+                        if (event.mouse.x >= fx - 45 &&
+                            event.mouse.x <= fx + 30 &&
+                            event.mouse.y >= AGUA_Y2 - 75 &&
+                            event.mouse.y <= AGUA_Y2 - 20) {
+
+                            peixe_explicado = i;
+                        }
+                    }
                 }
             }
 
@@ -2279,6 +2315,15 @@ int main() {
 
                                 float fx = AGUA_X1 + 80 + coluna * 90;
 
+                                // PEIXE ESCOLHIDO PARA A EXPLICACAO: MOLDURA AMARELA
+                                if (i == peixe_explicado) {
+                                    al_draw_rectangle(
+                                        fx - 48, AGUA_Y2 - 78,
+                                        fx + 33, AGUA_Y2 - 18,
+                                        al_map_rgb(255, 230, 80), 3
+                                    );
+                                }
+
                                 desenhar_peixe(fx, AGUA_Y2 - 40, 1.0f,
                                     peixes[i].genotipo, 1.0f);
 
@@ -2291,6 +2336,83 @@ int main() {
 
                                 coluna++;
                             }
+                        }
+
+                        // ---------- CAIXA DE EXPLICACAO DO GENE ----------
+                        if (peixe_explicado != -1) {
+
+                            // 5 LINHAS DE EXPLICACAO PARA CADA GENOTIPO
+                            const char* titulos[3] = {
+                                "PEIXE ESCURO - AA",
+                                "PEIXE ESCURO - Aa",
+                                "PEIXE DOURADO - aa"
+                            };
+
+                            const char* explicacoes[3][5] = {
+                                {   // AA
+                                    "Recebeu um A da mae e um A do pai.",
+                                    "Tem dois alelos dominantes: e HOMOZIGOTO DOMINANTE.",
+                                    "Ele e escuro e so pode passar o alelo A.",
+                                    "Por isso, TODOS os filhotes dele nascem escuros,",
+                                    "nao importa com quem ele cruze."
+                                },
+                                {   // Aa
+                                    "Recebeu um A de um dos pais e um a do outro.",
+                                    "E HETEROZIGOTO: o A (dominante) esconde o a.",
+                                    "Por fora e igual ao AA, mas guarda o a escondido.",
+                                    "Ele pode passar A ou a para os filhotes.",
+                                    "Com outro Aa, 25% dos filhotes nascem dourados (aa)."
+                                },
+                                {   // aa
+                                    "Recebeu um a da mae e um a do pai.",
+                                    "E HOMOZIGOTO RECESSIVO: nao tem nenhum A",
+                                    "para esconder o a, entao a cor dourada aparece.",
+                                    "Dois dourados (aa x aa) so tem filhotes dourados.",
+                                    "No peixe-zebra de laboratorio, o dourado e recessivo!"
+                                }
+                            };
+
+                            int g = peixes[peixe_explicado].genotipo;
+
+                            // CAIXA
+                            al_draw_filled_rectangle(
+                                252, 200, 772, 450,
+                                al_map_rgb(20, 40, 80)
+                            );
+                            al_draw_rectangle(
+                                252, 200, 772, 450,
+                                al_map_rgb(255, 230, 80), 3
+                            );
+
+                            // TITULO GRANDE
+                            texto_grande(font, al_map_rgb(255, 230, 80),
+                                LARGURA_TELA / 2, 215, 2, titulos[g]);
+
+                            // LINHAS DA EXPLICACAO
+                            for (int k = 0; k < 5; k++) {
+
+                                al_draw_text(
+                                    font, branco,
+                                    LARGURA_TELA / 2, 260 + k * 24,
+                                    ALLEGRO_ALIGN_CENTRE,
+                                    explicacoes[g][k]
+                                );
+                            }
+
+                            // O QUE E ALELO + COMO FECHAR
+                            al_draw_text(
+                                font, al_map_rgb(120, 200, 255),
+                                LARGURA_TELA / 2, 395,
+                                ALLEGRO_ALIGN_CENTRE,
+                                "Alelo = cada versao do gene (A ou a)"
+                            );
+
+                            al_draw_text(
+                                font, al_map_rgb(180, 180, 180),
+                                LARGURA_TELA / 2, 425,
+                                ALLEGRO_ALIGN_CENTRE,
+                                "Clique fora dos peixes para fechar"
+                            );
                         }
 
                         // ---------- TEXTOS EMBAIXO DA AGUA ----------
@@ -2317,8 +2439,19 @@ int main() {
                             );
                         }
 
+                        // PESCOU TODOS: CONVIDA A CLICAR NOS PEIXES
+                        if (total_pescados == NUM_PEIXES) {
+
+                            al_draw_text(
+                                font, al_map_rgb(255, 230, 80),
+                                LARGURA_TELA / 2, 615,
+                                ALLEGRO_ALIGN_CENTRE,
+                                "Clique em um peixe para saber mais sobre o gene dele!"
+                            );
+                        }
+
                         // RESULTADO DO ULTIMO PEIXE PESCADO
-                        if (peixe_selecionado != -1) {
+                        else if (peixe_selecionado != -1) {
 
                             const char* resultado;
                             ALLEGRO_COLOR cor_resultado;
