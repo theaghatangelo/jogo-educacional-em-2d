@@ -45,7 +45,7 @@
 #define LAGO_Y1 212
 #define LAGO_X2 178
 #define LAGO_Y2 305
-#define NUM_PEIXES 6
+#define NUM_PEIXES 3
 #define AGUA_X1 212     // RETANGULO DA AGUA DENTRO DO POP-UP
 #define AGUA_Y1 180
 #define AGUA_X2 812
@@ -863,11 +863,11 @@ int main() {
     int popup_aberto = -1;
 
     // PEIXES DO LAGO: { genotipo, pescado }
-    // 2 ESCUROS AA, 2 ESCUROS Aa E 2 DOURADOS aa (A ORDEM DE PESCA E SORTEADA)
+    // UM DE CADA: ESCURO AA, ESCURO Aa E DOURADO aa (A ORDEM DE PESCA E SORTEADA)
     Peixe peixes[NUM_PEIXES] = {
-        { 0, 0 }, { 0, 0 },     // ESCURO AA
-        { 1, 0 }, { 1, 0 },     // ESCURO Aa
-        { 2, 0 }, { 2, 0 }      // DOURADO aa
+        { 0, 0 },     // ESCURO AA
+        { 1, 0 },     // ESCURO Aa
+        { 2, 0 }      // DOURADO aa
     };
 
     // ESTADO DA PESCARIA
@@ -1293,7 +1293,7 @@ int main() {
 
                     for (int i = 0; i < NUM_PEIXES; i++) {
 
-                        float fx = AGUA_X1 + 80 + i * 90;
+                        float fx = LARGURA_TELA / 2 - (NUM_PEIXES - 1) * 45 + i * 90;   // MESMA CONTA DO DESENHO
 
                         // AREA DO PEIXE: RABO + CORPO + GENOTIPO EM CIMA
                         if (event.mouse.x >= fx - 45 &&
@@ -2313,7 +2313,7 @@ int main() {
 
                             if (peixes[i].pescado) {
 
-                                float fx = AGUA_X1 + 80 + coluna * 90;
+                                float fx = LARGURA_TELA / 2 - (NUM_PEIXES - 1) * 45 + coluna * 90;   // FILEIRA CENTRALIZADA
 
                                 // PEIXE ESCOLHIDO PARA A EXPLICACAO: MOLDURA AMARELA
                                 if (i == peixe_explicado) {
