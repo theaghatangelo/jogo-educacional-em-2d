@@ -434,6 +434,19 @@ int main() {
         return 1;
     }
 
+    // IMAGENS DOS PAIS - CASA DO DALTONISMO (FASE 2)
+    ALLEGRO_BITMAP* img_mae = al_load_bitmap("mae.png");
+    if (!img_mae) {
+        printf("Erro: nao encontrei mae.png\\n");
+        return 1;
+    }
+
+    ALLEGRO_BITMAP* img_pai = al_load_bitmap("pai.png");
+    if (!img_pai) {
+        printf("Erro: nao encontrei pai.png\\n");
+        return 1;
+    }
+
     ALLEGRO_BITMAP* fundo_fazenda =
         al_load_bitmap("fundo_fazenda.png");
 
@@ -1867,47 +1880,26 @@ int main() {
                         // CASA AMARELA - DALTONISMO
                         if (popup_casa == 0) {
 
-                            // CARTAO DA MAE
-                            al_draw_filled_rounded_rectangle(
-                                367, 395, 427, 455,
-                                8, 8,
-                                al_map_rgb(236, 150, 190)
+                            // IMAGEM DA MAE (substitui o cartao com X)
+                            al_draw_scaled_bitmap(
+                                img_mae,
+                                0, 0,
+                                al_get_bitmap_width(img_mae),
+                                al_get_bitmap_height(img_mae),
+                                357, 390,
+                                80, 70,
+                                0
                             );
 
-                            al_draw_rounded_rectangle(
-                                367, 395, 427, 455,
-                                8, 8,
-                                al_map_rgb(157, 23, 77),
-                                3
-                            );
-
-                            al_draw_text(
-                                font,
-                                al_map_rgb(255, 255, 255),
-                                397, 415,
-                                ALLEGRO_ALIGN_CENTRE, "X"
-                            );
-
-                            // CARTAO DO PAI
-                            al_draw_filled_rounded_rectangle(
-                                597, 395, 657, 455,
-                                8, 8,
-                                al_map_rgb(120, 170, 230)
-                            );
-
-                            al_draw_rounded_rectangle(
-                                597, 395, 657, 455,
-                                8, 8,
-                                al_map_rgb(29, 78, 216),
-                                3
-                            );
-
-                            al_draw_text(
-                                font,
-                                al_map_rgb(255, 255, 255),
-                                627, 415,
-                                ALLEGRO_ALIGN_CENTRE,
-                                "Y"
+                            // IMAGEM DO PAI (substitui o cartao com Y)
+                            al_draw_scaled_bitmap(
+                                img_pai,
+                                0, 0,
+                                al_get_bitmap_width(img_pai),
+                                al_get_bitmap_height(img_pai),
+                                587, 390,
+                                80, 70,
+                                0
                             );
 
                             // CAMPO DE RESPOSTA
@@ -1935,63 +1927,35 @@ int main() {
                             // CROMOSSOMO ACOMPANHA O MOUSE
                             if (arrastando_cromossomo == 1) {
 
-                                // ARRASTANDO O X DA MAE
+                                // A IMAGEM DA MAE ACOMPANHA O MOUSE
                                 if (cromossomo_selecionado == 1) {
-
-                                    al_draw_filled_rounded_rectangle(
-                                        mouse_x - 30, mouse_y - 30,
-                                        mouse_x + 30, mouse_y + 30,
-                                        8, 8,
-                                        al_map_rgb(236, 150, 190)
-                                    );
-
-                                    al_draw_rounded_rectangle(
-                                        mouse_x - 30, mouse_y - 30,
-                                        mouse_x + 30, mouse_y + 30,
-                                        8, 8,
-                                        al_map_rgb(157, 23, 77),
-                                        3
-                                    );
-
-                                    al_draw_text(
-                                        font,
-                                        al_map_rgb(255, 255, 255),
-                                        mouse_x, mouse_y - 10,
-                                        ALLEGRO_ALIGN_CENTRE,
-                                        "X"
+                                    al_draw_scaled_bitmap(
+                                        img_mae,
+                                        0, 0,
+                                        al_get_bitmap_width(img_mae),
+                                        al_get_bitmap_height(img_mae),
+                                        mouse_x - 40, mouse_y - 35,
+                                        80, 70,
+                                        0
                                     );
                                 }
 
-                                // ARRASTANDO O Y DO PAI
+                                // A IMAGEM DO PAI ACOMPANHA O MOUSE
                                 else if (cromossomo_selecionado == 2) {
-
-                                    al_draw_filled_rounded_rectangle(
-                                        mouse_x - 30, mouse_y - 30,
-                                        mouse_x + 30, mouse_y + 30,
-                                        8, 8,
-                                        al_map_rgb(120, 170, 230)
-                                    );
-
-                                    al_draw_rounded_rectangle(
-                                        mouse_x - 30, mouse_y - 30,
-                                        mouse_x + 30, mouse_y + 30,
-                                        8, 8,
-                                        al_map_rgb(29, 78, 216),
-                                        3
-                                    );
-
-                                    al_draw_text(
-                                        font,
-                                        al_map_rgb(255, 255, 255),
-                                        mouse_x, mouse_y - 10,
-                                        ALLEGRO_ALIGN_CENTRE,
-                                        "Y"
+                                    al_draw_scaled_bitmap(
+                                        img_pai,
+                                        0, 0,
+                                        al_get_bitmap_width(img_pai),
+                                        al_get_bitmap_height(img_pai),
+                                        mouse_x - 40, mouse_y - 35,
+                                        80, 70,
+                                        0
                                     );
                                 }
 
                             }
                         }
-                    
+
 
                         // OUTRAS CASAS - MANTEM AS ALTERNATIVAS ANTIGAS
                         else {
@@ -2026,7 +1990,7 @@ int main() {
                             }
                         }
                     }
-                     
+
                     else {
 
                         // EXPLICACAO DEPOIS DE ACERTAR
@@ -2084,6 +2048,8 @@ int main() {
     al_destroy_bitmap(fundo);
     al_destroy_bitmap(fundo_fazenda);
     al_destroy_bitmap(fundo_fase2);
+    al_destroy_bitmap(img_mae);
+    al_destroy_bitmap(img_pai);
     al_destroy_bitmap(img_vagem[0]);
 
     for (int i = 0; i < NUM_ERVILHAS; i++) {
