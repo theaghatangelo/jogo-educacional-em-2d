@@ -541,7 +541,14 @@ int main() {
     int casa_perto = -1;
     int casa_ok[NUM_CASAS] = { 0, 0, 0, 0, 0 };
 
+
     char mensagem_casa[80] = "";
+
+    int arrastando_cromossomo = 0;
+    int cromossomo_selecionado = 0;
+
+    float mouse_x = 0;
+    float mouse_y = 0;
 
     const char* perguntas_casas[NUM_CASAS] = {
 
@@ -1457,6 +1464,77 @@ int main() {
         // =====================================
         else if (estado == ESTADO_FASE_2) {
 
+            // ATUALIZA POSICAO DO MOUSE
+            if (event.type == ALLEGRO_EVENT_MOUSE_AXES) {
+
+                mouse_x = event.mouse.x;
+                mouse_y = event.mouse.y;
+            }
+
+            // PEGAR CROMOSSOMO COM O BOTAO ESQUERDO
+            if (event.type == ALLEGRO_EVENT_MOUSE_BUTTON_DOWN &&
+                event.mouse.button == 1 &&
+                popup_casa == 0 &&
+                !casa_ok[0]) {
+
+                mouse_x = event.mouse.x;
+                mouse_y = event.mouse.y;
+
+                // PEGAR O X DA MAE
+                if (mouse_x >= 357 && mouse_x <= 437 &&
+                    mouse_y >= 390 && mouse_y <= 460) {
+
+                    cromossomo_selecionado = 1;
+                    arrastando_cromossomo = 1;
+                }
+
+                // PEGAR O Y DO PAI
+                else if (mouse_x >= 587 && mouse_x <= 667 &&
+                    mouse_y >= 390 && mouse_y <= 460) {
+
+                    cromossomo_selecionado = 2;
+                    arrastando_cromossomo = 1;
+                }
+            }
+            if (event.type == ALLEGRO_EVENT_MOUSE_BUTTON_UP &&
+                event.mouse.button == 1 &&
+                arrastando_cromossomo == 1) {
+
+                mouse_x = event.mouse.x;
+                mouse_y = event.mouse.y;
+
+                // VERIFICA SE SOLTOU NO CAMPO DE RESPOSTA
+                if (mouse_x >= 390 && mouse_x <= 630 &&
+                    mouse_y >= 520 && mouse_y <= 590) {
+
+                    // X DA MAE - RESPOSTA CORRETA
+                    if (cromossomo_selecionado == 1) {
+
+                        casa_ok[0] = 1;
+
+                        definir_mensagem(
+                            mensagem_casa,
+                            sizeof(mensagem_casa),
+                            "Correto! O menino herdou o X da mae."
+                        );
+                    }
+
+                    // Y DO PAI - RESPOSTA INCORRETA
+                    else {
+
+                        definir_mensagem(
+                            mensagem_casa,
+                            sizeof(mensagem_casa),
+                            "Incorreto! Tente novamente."
+                        );
+                    }
+                }
+
+                // FINALIZA O ARRASTE
+                arrastando_cromossomo = 0;
+                cromossomo_selecionado = 0;
+            }
+
             // TECLADO
             if (event.type == ALLEGRO_EVENT_KEY_DOWN) {
 
@@ -1647,37 +1725,169 @@ int main() {
                     );
 
                     if (!casa_ok[popup_casa]) {
+                        // CASA AMARELA - DALTONISMO
+                        if (popup_casa == 0) {
 
-                        // ALTERNATIVAS
-                        for (int i = 0; i < 4; i++) {
-
-                            float y_alt = 370 + i * 48;
-
+                            // CARTAO DA MAE
                             al_draw_filled_rounded_rectangle(
-                                190, y_alt,
-                                834, y_alt + 36,
-                                7, 7,
+                                367, 395, 427, 455,
+                                8, 8,
+                                al_map_rgb(236, 150, 190)
+                            );
+
+                            al_draw_rounded_rectangle(
+                                367, 395, 427, 455,
+                                8, 8,
+                                al_map_rgb(157, 23, 77),
+                                3
+                            );
+
+                            al_draw_text(
+                                font,
+                                al_map_rgb(255, 255, 255),
+                                397, 415,
+                                ALLEGRO_ALIGN_CENTRE, "X"
+                            );
+
+                            // CARTAO DO PAI
+                            al_draw_filled_rounded_rectangle(
+                                597, 395, 657, 455,
+                                8, 8,
+                                al_map_rgb(120, 170, 230)
+                            );
+
+                            al_draw_rounded_rectangle(
+                                597, 395, 657, 455,
+                                8, 8,
+                                al_map_rgb(29, 78, 216),
+                                3
+                            );
+
+                            al_draw_text(
+                                font,
+                                al_map_rgb(255, 255, 255),
+                                627, 415,
+                                ALLEGRO_ALIGN_CENTRE,
+                                "Y"
+                            );
+
+                            // CAMPO DE RESPOSTA
+                            al_draw_filled_rounded_rectangle(
+                                390, 520, 630, 590,
+                                10, 10,
                                 al_map_rgb(255, 255, 255)
                             );
 
                             al_draw_rounded_rectangle(
-                                190, y_alt,
-                                834, y_alt + 36,
-                                7, 7,
-                                al_map_rgb(130, 160, 125),
-                                2
+                                390, 520, 630, 590,
+                                10, 10,
+                                al_map_rgb(22, 163, 74),
+                                3
                             );
 
                             al_draw_text(
                                 font,
                                 al_map_rgb(35, 65, 43),
-                                215,
-                                y_alt + 11,
-                                ALLEGRO_ALIGN_LEFT,
-                                alternativas_casas[popup_casa][i]
+                                510, 540,
+                                ALLEGRO_ALIGN_CENTRE,
+                                "CAMPO DE RESPOSTA"
                             );
+
+                            // CROMOSSOMO ACOMPANHA O MOUSE
+                            if (arrastando_cromossomo == 1) {
+
+                                // ARRASTANDO O X DA MAE
+                                if (cromossomo_selecionado == 1) {
+
+                                    al_draw_filled_rounded_rectangle(
+                                        mouse_x - 30, mouse_y - 30,
+                                        mouse_x + 30, mouse_y + 30,
+                                        8, 8,
+                                        al_map_rgb(236, 150, 190)
+                                    );
+
+                                    al_draw_rounded_rectangle(
+                                        mouse_x - 30, mouse_y - 30,
+                                        mouse_x + 30, mouse_y + 30,
+                                        8, 8,
+                                        al_map_rgb(157, 23, 77),
+                                        3
+                                    );
+
+                                    al_draw_text(
+                                        font,
+                                        al_map_rgb(255, 255, 255),
+                                        mouse_x, mouse_y - 10,
+                                        ALLEGRO_ALIGN_CENTRE,
+                                        "X"
+                                    );
+                                }
+
+                                // ARRASTANDO O Y DO PAI
+                                else if (cromossomo_selecionado == 2) {
+
+                                    al_draw_filled_rounded_rectangle(
+                                        mouse_x - 30, mouse_y - 30,
+                                        mouse_x + 30, mouse_y + 30,
+                                        8, 8,
+                                        al_map_rgb(120, 170, 230)
+                                    );
+
+                                    al_draw_rounded_rectangle(
+                                        mouse_x - 30, mouse_y - 30,
+                                        mouse_x + 30, mouse_y + 30,
+                                        8, 8,
+                                        al_map_rgb(29, 78, 216),
+                                        3
+                                    );
+
+                                    al_draw_text(
+                                        font,
+                                        al_map_rgb(255, 255, 255),
+                                        mouse_x, mouse_y - 10,
+                                        ALLEGRO_ALIGN_CENTRE,
+                                        "Y"
+                                    );
+                                }
+
+                            }
+                        }
+                    
+
+                        // OUTRAS CASAS - MANTEM AS ALTERNATIVAS ANTIGAS
+                        else {
+
+                            for (int i = 0; i < 4; i++) {
+
+                                float y_alt = 370 + i * 48;
+
+                                al_draw_filled_rounded_rectangle(
+                                    190, y_alt,
+                                    834, y_alt + 36,
+                                    7, 7,
+                                    al_map_rgb(255, 255, 255)
+                                );
+
+                                al_draw_rounded_rectangle(
+                                    190, y_alt,
+                                    834, y_alt + 36,
+                                    7, 7,
+                                    al_map_rgb(130, 160, 125),
+                                    2
+                                );
+
+                                al_draw_text(
+                                    font,
+                                    al_map_rgb(35, 65, 43),
+                                    215,
+                                    y_alt + 11,
+                                    ALLEGRO_ALIGN_LEFT,
+                                    alternativas_casas[popup_casa][i]
+                                );
+                            }
                         }
                     }
+                     
                     else {
 
                         // EXPLICACAO DEPOIS DE ACERTAR
