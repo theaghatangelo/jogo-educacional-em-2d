@@ -56,11 +56,15 @@
 #define SETA_FASE2_X (LARGURA_TELA - SETA_FASE2_TAM - 8)
 #define SETA_FASE2_Y ((ALTURA_TELA - SETA_FASE2_TAM) / 2)
 
+// SETA PARA VOLTAR A FASE 1 (BORDA ESQUERDA DA FASE 2, ENTRE AS CASAS ROSA E VERMELHA)
+#define SETA_VOLTA_X 8
+#define SETA_VOLTA_Y 468
+
 // ONDE O PERSONAGEM APARECE AO MUDAR DE FASE (AFASTADO DA SETA PARA NAO VOLTAR SOZINHO)
-#define ENTRADA_FASE2_X 790
+#define ENTRADA_FASE2_X 860
 #define ENTRADA_FASE2_Y 380
-#define ENTRADA_FASE1_X 810
-#define ENTRADA_FASE1_Y 380
+#define ENTRADA_FASE1_X 40
+#define ENTRADA_FASE1_Y 400
 
 // ESTADOS DO JOGO
 typedef enum {
@@ -1932,18 +1936,18 @@ int main() {
 
                 animar(andando, &contador, &passo);
 
-                // CHEGOU PERTO DA SETA DA DIREITA: VOLTA PARA A FASE 1
+                // CHEGOU PERTO DA SETA DA ESQUERDA: VOLTA PARA A FASE 1
                 if (popup_casa == -1 &&
-                    x + largura > SETA_FASE2_X - DISTANCIA_PERTO &&
-                    x < SETA_FASE2_X + SETA_FASE2_TAM + DISTANCIA_PERTO &&
-                    y + altura > SETA_FASE2_Y - DISTANCIA_PERTO &&
-                    y < SETA_FASE2_Y + SETA_FASE2_TAM + DISTANCIA_PERTO) {
+                    x + largura > SETA_VOLTA_X - DISTANCIA_PERTO &&
+                    x < SETA_VOLTA_X + SETA_FASE2_TAM + DISTANCIA_PERTO &&
+                    y + altura > SETA_VOLTA_Y - DISTANCIA_PERTO &&
+                    y < SETA_VOLTA_Y + SETA_FASE2_TAM + DISTANCIA_PERTO) {
 
                     estado = ESTADO_FASE_1;
 
                     x = ENTRADA_FASE1_X;
                     y = ENTRADA_FASE1_Y;
-                    direcao = COL_ESQUERDA;
+                    direcao = COL_DIREITA;
                     popup_aberto = -1;
                     local_perto = -1;
 
@@ -1993,27 +1997,28 @@ int main() {
 
                 // SETA PARA VOLTAR A FASE 1 (FICA PARADA)
                 al_draw_filled_rectangle(
-                    SETA_FASE2_X - 4, SETA_FASE2_Y - 22,
-                    SETA_FASE2_X + SETA_FASE2_TAM + 4, SETA_FASE2_Y - 4,
+                    SETA_VOLTA_X - 4, SETA_VOLTA_Y - 22,
+                    SETA_VOLTA_X + SETA_FASE2_TAM + 4, SETA_VOLTA_Y - 4,
                     al_map_rgba(0, 0, 0, 170)
                 );
 
                 al_draw_text(
                     font,
                     al_map_rgb(255, 255, 255),
-                    SETA_FASE2_X + SETA_FASE2_TAM / 2.0f,
-                    SETA_FASE2_Y - 17,
+                    SETA_VOLTA_X + SETA_FASE2_TAM / 2.0f,
+                    SETA_VOLTA_Y - 17,
                     ALLEGRO_ALIGN_CENTRE,
                     "Fase 1"
                 );
 
+                // SETA APONTANDO PARA A ESQUERDA (-90 GRAUS)
                 al_draw_rotated_bitmap(
                     seta,
                     SETA_FASE2_TAM / 2.0f,
                     SETA_FASE2_TAM / 2.0f,
-                    SETA_FASE2_X + SETA_FASE2_TAM / 2.0f,
-                    SETA_FASE2_Y + SETA_FASE2_TAM / 2.0f,
-                    1.5707963f,
+                    SETA_VOLTA_X + SETA_FASE2_TAM / 2.0f,
+                    SETA_VOLTA_Y + SETA_FASE2_TAM / 2.0f,
+                    -1.5707963f,
                     0
                 );
 
